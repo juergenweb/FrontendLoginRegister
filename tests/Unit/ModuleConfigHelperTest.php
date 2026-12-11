@@ -68,4 +68,31 @@ final class ModuleConfigHelperTest extends TestCase
     {
         $this->assertSame($expected, ModuleConfigHelper::selectedValues($value));
     }
+
+    public static function deletionRequestRedirectProvider(): array
+    {
+        return [
+            'deletion disabled, guest' => [false, false, false, true],
+            'deletion disabled, logged in' => [false, false, true, true],
+            'deletion disabled, public setting still on, guest' => [false, true, false, true],
+            'deletion disabled, public setting still on, logged in' => [false, true, true, true],
+            'deletion enabled, not public, guest' => [true, false, false, true],
+            'deletion enabled, not public, logged in' => [true, false, true, false],
+            'deletion enabled, public, guest' => [true, true, false, false],
+            'deletion enabled, public, logged in' => [true, true, true, false],
+        ];
+    }
+
+    #[DataProvider('deletionRequestRedirectProvider')]
+    public function testDeletionRequestRedirectRequired(
+        bool $deleteProfile,
+        bool $publicDeletion,
+        bool $isLoggedIn,
+        bool $expected
+    ): void {
+        $this->assertSame(
+            $expected,
+            ModuleConfigHelper::deletionRequestRedirectRequired($deleteProfile, $publicDeletion, $isLoggedIn)
+        );
+    }
 }

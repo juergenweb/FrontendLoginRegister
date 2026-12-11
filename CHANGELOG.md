@@ -294,3 +294,19 @@ The deleted user still counted as logged in until the end of the request and the
 ProcessWire throws an exception instead of returning false if a user cannot be deleted (fe a locked user page). The exception is caught now, logged in the "account-deletion" log and the visitor sees the error alert.
 
 * **Removed unused properties $fl_deleteaccount and $fl_deleteaccountdatetime from DeleteAccountPage**
+
+* **Security: deletion request page allowed unlimited password guessing**
+
+On the publicly reachable variant of the deletion request page, email and password are checked for guests. Failed attempts were only counted in the session, so a new session allowed new attempts, and the account was never locked. Wrong passwords are now counted per account in the database (WireCache): after 5 wrong passwords within one hour, no deletion link can be requested for this account and the password is no longer checked for it. In addition, locked and not yet activated accounts get a message instead of a deletion link.
+
+* **Fixed: deletion request page showed a useless form to guests if account deletion is disabled**
+
+If account deletion is disabled in the module configuration, only logged-in users were redirected. Now every visitor is redirected to the homepage (in the visitor's language). The rule lives in ModuleConfigHelper::deletionRequestRedirectRequired().
+
+* **Fixed: deletion link was sent before the deletion code was stored**
+
+If saving failed, the user got a link which did not work. The code is now stored first; if the mail cannot be sent, the code is removed again.
+
+* **Fixed: language not restored if sending the deletion link mail threw an exception**
+
+The language of the visitor is temporarily switched to the stored language of the user for the mail. It is now restored in a finally block.

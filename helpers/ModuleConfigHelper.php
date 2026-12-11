@@ -59,4 +59,25 @@ class ModuleConfigHelper
         }
         return [$value];
     }
+
+    /**
+     * Check if a visitor of the deletion request page has to be redirected to the homepage
+     * - account deletion disabled: nobody may use the page (guests and logged-in users)
+     * - account deletion enabled, but not publicly reachable: only logged-in users may use it
+     * - account deletion enabled and publicly reachable: everybody may use it
+     * @param bool $deleteProfile - module setting input_deleteProfile
+     * @param bool $publicDeletion - module setting input_publicDeletion
+     * @param bool $isLoggedIn - whether the visitor is logged in
+     * @return bool
+     */
+    public static function deletionRequestRedirectRequired(bool $deleteProfile, bool $publicDeletion, bool $isLoggedIn): bool
+    {
+        if (!$deleteProfile) {
+            return true;
+        }
+        if (!$publicDeletion) {
+            return !$isLoggedIn;
+        }
+        return false;
+    }
 }
