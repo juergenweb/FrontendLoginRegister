@@ -9,6 +9,12 @@ use FrontendLoginRegister\RegisterPage;
 
 require_once __DIR__ . '/bootstrap.php';
 
+// Without a configured ProcessWire installation the parent classes of this harness do not exist,
+// so stop here - the tests using it are skipped by IntegrationTestCase anyway.
+if (FLR_INTEGRATION_PW_ROOT === null) {
+    return;
+}
+
 /**
  * Thin, real, fully-constructed Form instances for exercising
  * HandlesProfileImage::createProfileImagePreview() against a live ProcessWire instance.

@@ -81,10 +81,7 @@ class ActivationPage extends FrontendLoginRegisterPages
         if ($this->checkQueryStringUser('activation')) {
             if ($this->verify) {
                 // verify the account
-                $this->user->setOutputFormatting(false);
-                $this->user->fl_activation = ''; // delete the activation code
-                $this->user->fl_activationdatetime = time(); // set the activation code time stamp
-                if ($this->user->save()) {
+                if ($this->activateUserAccount($this->user)) {
                     // output success message
                     $this->setAlert(
                         'alert_successClass',
@@ -98,7 +95,6 @@ class ActivationPage extends FrontendLoginRegisterPages
                     // output warning message that a problem occurs during saving of user
                     $this->savingUserProblemAlert();
                 }
-                $this->user->setOutputFormatting();
             } else {
                 // delete the account
                 if ($this->user->delete()) {

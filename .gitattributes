@@ -5,6 +5,7 @@
 # left out of what gets shipped/installed.
 
 /tests export-ignore
+/.github export-ignore
 /phpunit.xml export-ignore
 /README.md export-ignore
 /CHANGELOG.md export-ignore

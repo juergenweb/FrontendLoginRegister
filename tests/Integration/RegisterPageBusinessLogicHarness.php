@@ -9,6 +9,12 @@ use ProcessWire\User;
 
 require_once __DIR__ . '/bootstrap.php';
 
+// Without a configured ProcessWire installation the parent classes of this harness do not exist,
+// so stop here - the tests using it are skipped by IntegrationTestCase anyway.
+if (FLR_INTEGRATION_PW_ROOT === null) {
+    return;
+}
+
 /**
  * Real, fully-constructed RegisterPage instance for exercising independent bits of business logic
  * against a live ProcessWire instance:

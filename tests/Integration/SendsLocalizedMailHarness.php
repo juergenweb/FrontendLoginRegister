@@ -9,6 +9,12 @@ use ProcessWire\WireMail;
 
 require_once __DIR__ . '/bootstrap.php';
 
+// Without a configured ProcessWire installation the parent classes of this harness do not exist,
+// so stop here - the tests using it are skipped by IntegrationTestCase anyway.
+if (FLR_INTEGRATION_PW_ROOT === null) {
+    return;
+}
+
 /**
  * Real, fully-constructed Form instance for exercising SendsLocalizedMail's sender-resolution
  * helpers (setSenderEmail(), setSenderName(), and the setLanguageMailValue() both share) and the

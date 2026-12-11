@@ -8,6 +8,14 @@ use FrontendLoginRegister\CreatesVerificationLinks;
 use ProcessWire\User;
 use ProcessWire\WireData;
 
+require_once __DIR__ . '/bootstrap.php';
+
+// Without a configured ProcessWire installation the parent classes of this harness do not exist,
+// so stop here - the tests using it are skipped by IntegrationTestCase anyway.
+if (FLR_INTEGRATION_PW_ROOT === null) {
+    return;
+}
+
 /**
  * Minimal real-Wire host for exercising CreatesVerificationLinks's methods against a live
  * ProcessWire instance, without dragging in the full FrontendForms-derived page classes

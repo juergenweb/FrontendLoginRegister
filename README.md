@@ -356,8 +356,6 @@ Just to mention: On the "Unlock your account" page, I have set "prependBody" by 
 - Mails will only be sent with WireMail class
 - Remember me function not implemented due to possible security issues
 
-## ToDo
-* Testing, testing, testing....
 
 This read me file will be extended time after time - so please be patient ;-)
 

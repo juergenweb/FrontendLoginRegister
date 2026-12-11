@@ -16,6 +16,7 @@ use DOMDocument;
 use DOMException;
 use DOMNode;
 use FrontendForms\Form;
+use FrontendLoginRegister\AccountCleanupHelper;
 use FrontendLoginRegister\ArrayHelper;
 use FrontendLoginRegister\FrontendLoginRegisterPages;
 use FrontendLoginRegister\TextHelper;
@@ -205,7 +206,7 @@ class FrontendLoginRegister extends WireData implements Module, ConfigurableModu
             'summary' => 'User login/registration component for ProcessWire using the FrontendForms module.',
             'author' => "Jürgen Kern",
             'href' => 'https://github.com/juergenweb/FrontendLoginRegister',
-            'version' => '2.0.0',
+            'version' => '2.0.1',
             'singular' => true,
             'autoload' => true,
             'requires' => ['PHP>=8.0.0', 'ProcessWire>=3.0.195', 'FrontendForms>=3.0.0', 'LazyCron'],
@@ -295,9 +296,9 @@ class FrontendLoginRegister extends WireData implements Module, ConfigurableModu
     }
 
     /**
-     * Send a reminder mail to the user if the account is not activated
+     * Send a reminder mail to every user whose account is not activated yet and whose reminder is due
      * Takes the settings from the module configuration
-     * Save the timestamp of the reminding in the database
+     * Hooked to LazyCron::everyHour
      * @return void
      * @throws \DOMException
      * @throws \DateMalformedStringException
@@ -305,38 +306,54 @@ class FrontendLoginRegister extends WireData implements Module, ConfigurableModu
      */
     protected function remindAccount(): void
     {
-        if ($this->input_remind > 0) {
-            // find all users with activation code
-            $users = $this->wire('users')->find('fl_activation!=');
-            foreach ($users as $user) {
-                // take only user with empty fl_reminderdatetime
-                if (!$user->fl_reminderdatetime) {
-                    $activation_date = $user->getUnformatted('created');
-                    $diff_time = $this->input_remind * 60 * 60 * 24;
+        if ((int)$this->input_remind <= 0) {
+            return; // reminders are disabled
+        }
 
-                    if ((int)$activation_date + $diff_time < time()) {
-                        // send reminder email to the user
-                        $reminder = new FrontendLoginRegisterPages('test');
-                        //set user language if languages
-                        if ($this->wire('languages')) {
-                            $this->wire('languages')->setLanguage($user->language);
-                        }
-                        if ($reminder->sendReminderMail($user)) {
-                            if ($this->input_delete > 0) {
-                                $user->setOutputFormatting(false);
-                                $user->fl_reminderdatetime = time();
-                                $user->save();
-                                $user->setOutputFormatting();
-                            }
-                        }
-                    }
-                }
+        // find all users that have not activated their account until now
+        foreach ($this->wire('users')->find('fl_activation!=') as $user) {
+            if (AccountCleanupHelper::isReminderDue(
+                (int)$user->getUnformatted('created'),
+                (int)$user->getUnformatted('fl_reminderdatetime'),
+                (int)$this->input_remind
+            )) {
+                $this->remindUser($user);
             }
         }
     }
 
     /**
-     * Send mail to the user, to inform him that the account has been deleted
+     * Send the reminder mail to a single user and store the date of sending in the database
+     * The timestamp is stored independent of the deletion setting, otherwise the reminder would be
+     * sent again on every LazyCron run if the automatic deletion is disabled
+     * @param User $user
+     * @return bool - true if the reminder mail was sent and the timestamp was saved
+     * @throws \DOMException
+     * @throws \DateMalformedStringException
+     * @throws \ProcessWire\WireException
+     */
+    protected function remindUser(User $user): bool
+    {
+        $reminder = new FrontendLoginRegisterPages('reminder');
+        // set user language if languages are installed
+        if ($this->wire('languages')) {
+            $this->wire('languages')->setLanguage($user->language);
+        }
+        if (!$reminder->sendReminderMail($user)) {
+            return false;
+        }
+        $user->setOutputFormatting(false);
+        $user->fl_reminderdatetime = time();
+        $saved = (bool)$user->save('fl_reminderdatetime');
+        $user->setOutputFormatting();
+        return $saved;
+    }
+
+    /**
+     * Delete every user account that is still not activated after the configured period
+     * Only users with a pending activation code are taken into account, so an account that has
+     * already been activated can never be deleted by this method
+     * Hooked to LazyCron::everyHour
      * @return void
      * @throws \DOMException
      * @throws \ProcessWire\WireException
@@ -344,34 +361,46 @@ class FrontendLoginRegister extends WireData implements Module, ConfigurableModu
      */
     protected function deleteAccount(): void
     {
-        if ($this->input_delete > 0) {
-            if ($this->input_remind == 0) {
-                // find all users that have not activated the account till now
-                $users = $this->wire('users')->find('fl_activation!=');
-            } else {
-                // find all users with reminder timestamp
-                $users = $this->wire('users')->find('fl_reminderdatetime!=');
-            }
+        if ((int)$this->input_delete <= 0) {
+            return; // automatic deletion is disabled
+        }
 
-            foreach ($users as $user) {
-                if ($this->input_remind == 0) {
-                    // use created date as reminder_date
-                    $reminder_date = $user->created;
-                } else {
-                    $reminder_date = $user->getUnformatted('fl_reminderdatetime');
-                }
-                $diff_time = $this->input_delete * 60 * 60 * 24;
-
-                if ((int)$reminder_date + $diff_time < time()) {
-                    // send deletion confirmation email to the user
-                    $deletionconfirmation = new FrontendLoginRegisterPages('test');
-                    if ($deletionconfirmation->sendDeletionConfirmationMail($user)) {
-                        //delete the user to keep the database clean from not activated accounts
-                        wire('users')->delete($user);
-                    }
-                }
+        // find all users that have not activated their account until now
+        foreach ($this->wire('users')->find('fl_activation!=') as $user) {
+            if (AccountCleanupHelper::isDeletionDue(
+                (int)$user->getUnformatted('created'),
+                (int)$user->getUnformatted('fl_reminderdatetime'),
+                (int)$this->input_remind,
+                (int)$this->input_delete
+            )) {
+                $this->deleteUnverifiedUser($user);
             }
         }
+    }
+
+    /**
+     * Inform a single unverified user that the account will be deleted and delete it afterward
+     * Does nothing if the account has been activated in the meantime
+     * @param User $user
+     * @return bool - true if the user has been deleted
+     * @throws \DOMException
+     * @throws \ProcessWire\WireException
+     * @throws \ProcessWire\WirePermissionException
+     */
+    protected function deleteUnverifiedUser(User $user): bool
+    {
+        // safety net: never delete an account that has already been activated
+        if (!$user->fl_activation) {
+            return false;
+        }
+        $deletionConfirmation = new FrontendLoginRegisterPages('deletion');
+        // send deletion confirmation email to the user
+        if (!$deletionConfirmation->sendDeletionConfirmationMail($user)) {
+            return false;
+        }
+        // delete the user to keep the database clean from not activated accounts
+        $this->wire('users')->delete($user);
+        return true;
     }
 
     /**

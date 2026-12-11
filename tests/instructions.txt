@@ -1,6 +1,8 @@
 Commands for tests:
 
 * Go to the dir: cd C:\laragon\www\webseite2\site\modules\FrontendLoginRegister\
-* Unit tests: vendor\bin\phpunit
-* Integration tests: composer test:integration
-* Complete test of the suite: composer test
+* Complete test suite (unit + integration): composer test
+* Unit tests only: composer test:unit
+* Integration tests only: composer test:integration
+
+See tests/README.md for the structure and the rules for writing tests.

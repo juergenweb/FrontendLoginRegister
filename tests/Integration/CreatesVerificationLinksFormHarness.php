@@ -8,6 +8,12 @@ use FrontendLoginRegister\RegisterPage;
 
 require_once __DIR__ . '/bootstrap.php';
 
+// Without a configured ProcessWire installation the parent classes of this harness do not exist,
+// so stop here - the tests using it are skipped by IntegrationTestCase anyway.
+if (FLR_INTEGRATION_PW_ROOT === null) {
+    return;
+}
+
 /**
  * Real, fully-constructed RegisterPage instance for exercising the two CreatesVerificationLinks
  * methods that need the full Form context - unlike the rest of the trait's methods, which the

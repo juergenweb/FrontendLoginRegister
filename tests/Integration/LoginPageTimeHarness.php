@@ -8,6 +8,12 @@ use FrontendLoginRegister\LoginPage;
 
 require_once __DIR__ . '/bootstrap.php';
 
+// Without a configured ProcessWire installation the parent classes of this harness do not exist,
+// so stop here - the tests using it are skipped by IntegrationTestCase anyway.
+if (FLR_INTEGRATION_PW_ROOT === null) {
+    return;
+}
+
 /**
  * Real, guest-constructed LoginPage instance for exercising LoginPage::secondsToTime(), which is
  * protected. secondsToReadable() is already public and does not need a pass-through here - tests

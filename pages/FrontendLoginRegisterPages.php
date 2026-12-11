@@ -230,6 +230,25 @@ class FrontendLoginRegisterPages extends Form
     }
 
     /**
+     * Activate a user account: remove the activation code, clear the reminder timestamp and store
+     * the date of activation
+     * The reminder timestamp has to be cleared too, otherwise an account which was activated after
+     * the reminder mail had been sent would still look like a pending account to the LazyCron jobs
+     * @param User $user
+     * @return bool - true if the user has been saved
+     */
+    protected function activateUserAccount(User $user): bool
+    {
+        $user->setOutputFormatting(false);
+        $user->fl_activation = ''; // delete the activation code
+        $user->fl_reminderdatetime = ''; // delete the reminder timestamp
+        $user->fl_activationdatetime = time(); // set the activation time stamp
+        $saved = (bool)$user->save();
+        $user->setOutputFormatting();
+        return $saved;
+    }
+
+    /**
      * Set the CSS class and the text of an alert box in a single call
      * Removes all other state classes first, so only one state (success/danger/warning) is active at a time
      * @param string $cssClass - one of 'alert_successClass', 'alert_dangerClass', 'alert_warningClass'

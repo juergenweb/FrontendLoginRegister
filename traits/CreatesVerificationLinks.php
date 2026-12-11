@@ -58,7 +58,7 @@ trait CreatesVerificationLinks
     protected function createNotRegisteredLink(User $user): string
     {
         return $this->createCodeLink('fl_activationpage', $user->fl_activation, 'notregisteredcode',
-            $this->_('I have not registered for an account - delete the account'));
+            $this->_('I have not registered for an account - delete the account.'));
     }
 
     /**

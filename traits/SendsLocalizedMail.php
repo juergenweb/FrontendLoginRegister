@@ -85,6 +85,7 @@ trait SendsLocalizedMail
 
     /**
      * Send a reminder mail to the user if the account is not activated
+     * Public, because it is called from outside this class by FrontendLoginRegister::remindUser()
      * @param User $user
      * @return bool
      * @throws WireException
@@ -92,7 +93,7 @@ trait SendsLocalizedMail
      * @throws \DOMException
      * @throws \DateMalformedStringException
      */
-    protected function sendReminderMail(User $user): bool
+    public function sendReminderMail(User $user): bool
     {
         if ($this->wire('modules')->isInstalled('LanguageSupport')) {
             // get the user language object as stored inside the db
@@ -160,13 +161,14 @@ trait SendsLocalizedMail
 
     /**
      * Send an email to the user that he has to confirm the deletion of his account
+     * Public, because it is called from outside this class by FrontendLoginRegister::deleteUnverifiedUser()
      * @param \ProcessWire\User $user
      * @return bool
      * @throws \DOMException
      * @throws \ProcessWire\WireException
      * @throws \ProcessWire\WirePermissionException
      */
-    protected function sendDeletionConfirmationMail(User $user): bool
+    public function sendDeletionConfirmationMail(User $user): bool
     {
         if (!$this->loginregisterConfig['input_prevent_send_deletion_email']) {
             if ($this->wire('modules')->isInstalled('LanguageSupport')) {

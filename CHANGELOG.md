@@ -148,3 +148,43 @@ Some deprecated code parts have been re-written to be compatible with PHP 8.4.
 - **Image preview removed**
 
 Due to significant changes inside the FrontendForms module, the image preview feature does not work anymore. So it has been removed now.
+
+
+## [2.0.0] 20256-09-05
+
+* **Complete refactoring of the module**
+
+The entire module structure has been refactored and improved with the help of AI.
+
+* **Added unit and integration tests**
+
+Added comprehensive unit and integration tests to improve stability and reliability.
+
+* **Fixed bugs and security issues**
+
+The entire module was analyzed for potential bugs and security vulnerabilities. Identified issues have been fixed.
+
+
+## [2.0.1] 2026-12-11
+
+* **Fixed: activated accounts could be deleted by the LazyCron job**
+
+The account activation only removed the activation code, but not the timestamp of the reminder mail. Since the deletion job selected users by this timestamp, a user who activated the account after receiving the reminder mail was deleted later on. The activation now clears the reminder timestamp too, and the deletion job only takes users into account which still have a pending activation code.
+
+* **Fixed: LazyCron jobs called protected mail methods**
+
+sendReminderMail() and sendDeletionConfirmationMail() are called by the module class from outside FrontendLoginRegisterPages, so they are public now.
+
+* **Fixed: reminder mail was sent every hour if the automatic deletion was disabled**
+
+The date of the reminder mail is now always stored after sending, independent of the deletion setting.
+
+* **Tests**
+
+The decision logic of the LazyCron jobs has been moved to the new helper class AccountCleanupHelper (unit-tested). Regression tests for all 3 bugs added. "composer test" now runs all suites (like FrontendForms), integration tests are skipped if no ProcessWire installation is configured. Added tests/README.md with the rules for writing tests.
+
+Two integration tests (createFormField() and the profile image preview for guests) no longer depend on the fields selected in the module configuration, so they do not get skipped anymore on sites where only email and password are selected for the registration form.
+
+* **GitHub Actions workflow added**
+
+The test suite now runs on GitHub Actions on every push to main and on every pull request, with PHP 8.2, 8.3, 8.4 and 8.5. Only the unit tests run there - the integration tests need a local ProcessWire installation and are skipped automatically.

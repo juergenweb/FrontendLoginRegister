@@ -60,11 +60,18 @@ final class ProfileImagePreviewIntegrationTest extends IntegrationTestCase
         // logged in - so this harness may only ever be built as a guest, which is exactly the
         // case this test wants: the "else" branch of createProfileImagePreview().
         $harness = new RegisterPageProfileImagePreviewHarness();
-        $imageFields = $harness->getImageFieldNames();
+
+        // take any image field of the user template instead of the fields selected for the
+        // registration form, so this test does not depend on the module configuration of the site
+        $imageFields = [];
+        foreach ($this->wire('templates')->get('user')->fieldgroup as $field) {
+            if (in_array((string)$field->type, ['FieldtypeImage', 'FieldtypeCroppableImage3'], true)) {
+                $imageFields[] = $field->name;
+            }
+        }
         if (!$imageFields) {
             $this->markTestSkipped(
-                'No image field is configured for the registration form (module setting '
-                . '"input_registration"), so there is nothing to render a preview for.'
+                'The user template has no image field, so there is nothing to render a preview for.'
             );
         }
 

@@ -34,29 +34,38 @@ final class CreateFormFieldIntegrationTest extends IntegrationTestCase
         }
     }
 
-    public function testCreateFormFieldBuildsAFrontendFormsFieldWithTheConfiguredFieldName(): void
+    /**
+     * Uses the fields of the user template directly instead of the fields selected for the
+     * registration form, so this test does not depend on the module configuration of the site
+     * (by default only email and password are selected, which are both built by their own
+     * dedicated methods and not by createFormField()).
+     */
+    public function testCreateFormFieldBuildsAFrontendFormsFieldWithTheFieldName(): void
     {
         $page = new RegisterPage();
-        $fields = $page->getFormFieldsSelected('input_registration');
 
-        // find a field this trait actually knows how to build via createFormField() - i.e. not one
-        // of the special "system" fields createFormFields() builds manually via its own dedicated
-        // methods (createPass(), createEmail(), ...) instead
-        $noCreation = ['pass', 'email', 'language', 'tfa', 'username', 'title'];
+        // fields that are built by dedicated methods (createPass(), createEmail(), ...) or are
+        // internal fields of this module/ProcessWire - not built via createFormField()
+        $noCreation = ['pass', 'email', 'language', 'tfa', 'tfa_type', 'username', 'title', 'roles', 'admin_theme'];
+
         $candidate = null;
-        foreach ($fields as $field) {
-            if (!in_array($field->name, $noCreation, true)) {
+        $result = null;
+        foreach ($this->wire('templates')->get('user')->fieldgroup as $field) {
+            if (in_array($field->name, $noCreation, true) || str_starts_with($field->name, 'fl_')) {
+                continue;
+            }
+            // createFormField() returns null for fieldtypes it does not support - take the first supported one
+            $result = $page->createFormField($field);
+            if ($result !== null) {
                 $candidate = $field;
                 break;
             }
         }
         if (!$candidate) {
             $this->markTestSkipped(
-                'No non-system field is configured for the registration form to build via createFormField().'
+                'The user template has no field with a fieldtype that createFormField() supports.'
             );
         }
-
-        $result = $page->createFormField($candidate);
 
         $this->assertInstanceOf(InputFields::class, $result);
         $this->assertSame($candidate->name, $result->getAttribute('name'));

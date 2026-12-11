@@ -1,0 +1,50 @@
+# Runs the PHPUnit test suite on every push and pull request.
+#
+# Only the unit tests (tests/Unit/) really run here. The integration tests (tests/Integration/)
+# need a real ProcessWire installation with FrontendForms and this module installed, which does
+# not exist on the GitHub runner - IntegrationTestCase skips them automatically in that case
+# (see tests/README.md). Run "composer test" locally to execute the integration tests too.
+name: Tests
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  phpunit:
+    name: PHPUnit (PHP ${{ matrix.php }})
+    runs-on: ubuntu-latest
+
+    strategy:
+      fail-fast: false
+      matrix:
+        # PHPUnit 11 requires PHP 8.2 or newer
+        php: [ '8.2', '8.3', '8.4', '8.5' ]
+
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v4
+
+      - name: Set up PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          coverage: none
+
+      - name: Cache Composer packages
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/composer/files
+          key: composer-${{ runner.os }}-php${{ matrix.php }}-${{ hashFiles('composer.json') }}
+          restore-keys: composer-${{ runner.os }}-php${{ matrix.php }}-
+
+      - name: Install dependencies
+        run: composer install --no-interaction --no-progress --prefer-dist
+
+      - name: Run test suite
+        run: composer test
