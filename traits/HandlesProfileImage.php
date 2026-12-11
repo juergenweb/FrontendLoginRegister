@@ -18,6 +18,7 @@ use Exception;
 use FrontendForms\InputCheckbox;
 use ProcessWire\User;
 use ProcessWire\WireException;
+use function ProcessWire\__;
 
 trait HandlesProfileImage
 {
@@ -148,14 +149,14 @@ trait HandlesProfileImage
                 $string .= '<div id="' . $this->getID() . '-' . $fieldname . '-preview" class="' . $outer_classes . '" data-width="' . $sizes[0] . 'px" data-class="' . $image_classes . '">';
 
                 // create image tag
-                $string .= '<img id="' . $this->getID() . '-' . $fieldname . '-image" class="' . $image_classes . '" alt="' . sprintf($this->_('User image of %s'),
+                $string .= '<img id="' . $this->getID() . '-' . $fieldname . '-image" class="' . $image_classes . '" alt="' . sprintf(__('User image of %s'),
                         $this->user->name) . '" src="' . $thumb->url . '" width="' . $sizes[0] . 'px">';
 
                 $string .= '</div>';
 
                 // create checkbox to delete the image if an image is present
                 $delete_checkbox = new InputCheckbox($this->getID() . '-' . $fieldname . '-remove');
-                $delete_checkbox->setLabel($this->_('Remove this image'));
+                $delete_checkbox->setLabel(__('Remove this image'));
                 $delete_checkbox->setAttribute('value', 'remove');
                 // add JavaScript onchange attribute for the image preview to the field
                 $delete_checkbox->setAttribute('onclick', 'FrontendLoginRegister.removePreview(this);');

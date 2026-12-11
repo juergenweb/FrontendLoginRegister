@@ -10,6 +10,24 @@
         },
         "8244477c3ea7d3e9553e53823f744785": {
             "text": "Ihre Profildaten wurden erfolgreich aktualisiert."
+        },
+        "d9c2d86a66aa5a45326c3757f3a272cc": {
+            "text": "Aktuelles Passwort"
+        },
+        "a63c020286e2622b1a88f1d1fe31af55": {
+            "text": "Wird nur ben\u00f6tigt, um Ihre E-Mail-Adresse oder Ihren Benutzernamen zu \u00e4ndern."
+        },
+        "cc5c3fc32f613012acfc0444de4e3970": {
+            "text": "Bitte geben Sie Ihr aktuelles Passwort ein, um Ihre E-Mail-Adresse oder Ihren Benutzernamen zu \u00e4ndern."
+        },
+        "d50300b50902fe0dfbfa88ef431d3a89": {
+            "text": "Ihre E-Mail-Adresse wurde ge\u00e4ndert"
+        },
+        "dcc25c2727cda2198d89998c0f06fc60": {
+            "text": "Die E-Mail-Adresse Ihres Kontos \u201e%1$s\u201c wurde in %2$s ge\u00e4ndert."
+        },
+        "66535bbd56f99456a630315cdbd591f8": {
+            "text": "Falls Sie die \u00c4nderung nicht selbst vorgenommen haben, kontaktieren Sie uns bitte so schnell wie m\u00f6glich, da m\u00f6glicherweise jemand anderes Zugriff auf Ihr Konto hat."
         }
     }
 }

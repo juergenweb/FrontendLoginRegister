@@ -13,6 +13,27 @@
         },
         "075d1132546c0ce786b0969800c3b5bc": {
             "text": "Leider ist beim L\u00f6schen Ihres Kontos ein technisches Problem aufgetreten. Bitte versuchen Sie es erneut oder wenden Sie sich an den Webmaster der Website."
+        },
+        "4156cd76e755fd98b587515f9c056bdf": {
+            "text": "Bitte klicken Sie auf die Schaltfl\u00e4che unten, um Ihr Konto zu aktivieren."
+        },
+        "d996aaa99d6f3b74f598578934f7d428": {
+            "text": "Mein Konto aktivieren"
+        },
+        "e8ce010f1889574c4673993febdfd981": {
+            "text": "Sie haben angegeben, dass Sie sich nicht f\u00fcr dieses Konto registriert haben. Bitte klicken Sie auf die Schaltfl\u00e4che unten, um das Konto endg\u00fcltig zu l\u00f6schen."
+        },
+        "6f2f3db09b2055a420f8500e264d94a3": {
+            "text": "Konto l\u00f6schen"
+        },
+        "d5df540b71ea8c1a14067693112693d8": {
+            "text": "Leider ist dieser Aktivierungslink abgelaufen."
+        },
+        "820c0bd657b9c9fad5e3924ab10687dd": {
+            "text": "Ihr Konto wurde gel\u00f6scht, weil der Aktivierungslink abgelaufen ist. Um ein Konto zu erhalten, m\u00fcssen Sie sich erneut registrieren. %s"
+        },
+        "c00fde11f32c833a28ae11fc2946effe": {
+            "text": "Jetzt registrieren"
         }
     }
 }

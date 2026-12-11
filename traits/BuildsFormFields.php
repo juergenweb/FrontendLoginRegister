@@ -29,6 +29,7 @@ use ProcessWire\Field;
 use ProcessWire\WireException;
 use ProcessWire\WireLog;
 use ProcessWire\WirePermissionException;
+use function ProcessWire\__;
 
 trait BuildsFormFields
 {
@@ -67,12 +68,12 @@ trait BuildsFormFields
         if ($type == 'input_profile') {
             // create fieldset start
             $pwfieldsetStart = new FieldsetOpen();
-            $pwfieldsetStart->setLegend($this->_('Change password'));
+            $pwfieldsetStart->setLegend(__('Change password'));
             $this->add($pwfieldsetStart);
 
             // old password
             $oldPass = new InputPassword('oldpass');
-            $oldPass->setLabel($this->_('Old password'));
+            $oldPass->setLabel(__('Old password'));
             $oldPass->removeRule('required'); // will be changed to requiredWith afterwards
             // the stored password may have been set before the current password requirements were
             // configured, so it must not be checked against them - only against the user's password
@@ -81,18 +82,18 @@ trait BuildsFormFields
             // named "pass" - a wrong field name here made the old password optional, so anyone
             // with access to a logged-in session could set a new password
             $oldPass->setRule('requiredWith',
-                $this->getID() . '-pass')->setCustomFieldName($this->_('Old password'));
+                $this->getID() . '-pass')->setCustomFieldName(__('Old password'));
             $oldPass->setRule('checkPasswordOfUser', $this->user);
             $oldPass->showPasswordToggle();
             $this->add($oldPass);
 
             // new password
             $newPass = new InputPassword('pass');
-            $newPass->setLabel($this->_('New password'));
+            $newPass->setLabel(__('New password'));
             // optional: the old password field is also used to confirm a change of the e-mail
             // address or the username, which must not force the user to set a new password
             $newPass->removeRule('required');
-            $newPass->setCustomFieldName($this->_('New password'));
+            $newPass->setCustomFieldName(__('New password'));
             $newPass->showPasswordToggle();
             $newPass->showPasswordRequirements();
             $this->add($newPass);

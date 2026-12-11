@@ -13,6 +13,9 @@
         },
         "79ae6e308dcdcc5e31935d5d24cabb81": {
             "text": "%d Minuten"
+        },
+        "e1d844f829759e7a1441c3ef9c6bcc38": {
+            "text": "Superuser-Konten k\u00f6nnen nicht im Frontend gel\u00f6scht werden. Bitte verwenden Sie stattdessen die Benutzerverwaltung im Backend."
         }
     }
 }

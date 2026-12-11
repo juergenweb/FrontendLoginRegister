@@ -8,7 +8,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 /*
- * Checks that every translatable text of the module ($this->_('...') and both texts of
+ * Checks that every translatable text of the module ($this->_('...'), __('...') and both texts of
  * $this->_n('...', '...', $n)) has a German translation in languages/de.csv for the file it is
  * written in. ProcessWire identifies a translation by the md5 hash of the English text and the
  * file (textdomain), so a new or changed text silently stays English - this test catches that.
@@ -48,6 +48,31 @@ final class ModuleTranslationsTest extends TestCase
         $this->assertSame([], $missing, 'Missing German translations in languages/de.csv for ' . $relativePath);
     }
 
+    public static function traitFileProvider(): array
+    {
+        $files = [];
+        foreach (glob(self::MODULE_DIR . 'traits/*.php') as $file) {
+            $files[basename($file)] = [$file];
+        }
+        return $files;
+    }
+
+    /**
+     * $this->_() looks up the translation in the file of the class using the trait (and its
+     * parent classes), never in the trait file itself - so a text in a trait has to use __(),
+     * which takes the translation from the file it is written in.
+     */
+    #[DataProvider('traitFileProvider')]
+    public function testTraitsTranslateWithTheTextdomainOfTheTraitFile(string $file): void
+    {
+        $source = (string)file_get_contents($file);
+
+        $this->assertDoesNotMatchRegularExpression('/\$this->_[nx]?\(/', $source);
+        if (preg_match('/(?<![\w>])__\(\s*\'/', $source)) {
+            $this->assertStringContainsString('use function ProcessWire\__;', $source);
+        }
+    }
+
     public function testTheCsvContainsNoDuplicateEntries(): void
     {
         $keys = [];
@@ -63,7 +88,7 @@ final class ModuleTranslationsTest extends TestCase
     }
 
     /**
-     * Get all texts of $this->_('...') and $this->_n('...', '...') calls of a file
+     * Get all texts of $this->_('...'), $this->_n('...', '...') and __('...') calls of a file
      * @param string $file
      * @return string[]
      */
@@ -71,7 +96,7 @@ final class ModuleTranslationsTest extends TestCase
     {
         $source = (string)file_get_contents($file);
         $string = "'((?:[^'\\\\]|\\\\.)*)'";
-        preg_match_all('/->_n?\(\s*' . $string . '/', $source, $first);
+        preg_match_all('/(?:->_n?|(?<![\w>])__)\(\s*' . $string . '/', $source, $first);
         preg_match_all('/->_n\(\s*' . $string . '\s*,\s*' . $string . '/', $source, $plural);
 
         return array_values(array_unique(array_map('stripslashes', array_merge($first[1], $plural[2]))));

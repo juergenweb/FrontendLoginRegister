@@ -30,6 +30,7 @@ use ProcessWire\WireException;
 use ProcessWire\WireMail;
 use ProcessWire\WirePermissionException;
 use function ProcessWire\wirePopulateStringTags;
+use function ProcessWire\__;
 
 trait SendsLocalizedMail
 {
@@ -129,8 +130,8 @@ trait SendsLocalizedMail
             $m->to($user->email);
             $this->setSenderEmail($m);
             $this->setSenderName($m);
-            $m->subject($this->_('Action required to activate your account'));
-            $m->title($this->_('Have you forgotten to verify your account?'));
+            $m->subject(__('Action required to activate your account'));
+            $m->title(__('Have you forgotten to verify your account?'));
 
             // set placeholder for title
             $this->setMailPlaceholder('title', $m->title);
@@ -193,8 +194,8 @@ trait SendsLocalizedMail
                 $m->to($user->email);
                 $this->setSenderEmail($m);
                 $this->setSenderName($m);
-                $m->subject($this->_('Your account has been deleted'));
-                $m->title($this->_('Good bye!'));
+                $m->subject(__('Your account has been deleted'));
+                $m->title(__('Good bye!'));
 
                 // set placeholder for title
                 $this->setMailPlaceholder('title', $m->title);

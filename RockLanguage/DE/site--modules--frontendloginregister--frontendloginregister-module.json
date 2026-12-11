@@ -442,6 +442,9 @@
         },
         "324ef5714dc31a9b718f8922cf477dd8": {
             "text": "Die Zeit, wie lange der L\u00f6schungslink g\u00fcltig ist, inklusive der Einheit (z.B. 5 Minuten)"
+        },
+        "824925d7c0cea36a7d62169150739c3a": {
+            "text": "Das Modul kann nicht deinstalliert werden, weil die folgenden Templates auch von anderen Seiten verwendet werden: %s. Bitte l\u00f6schen Sie diese Seiten zuerst oder \u00e4ndern Sie deren Template."
         }
     }
 }

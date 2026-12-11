@@ -596,3 +596,7 @@ The constructor included config/templatePages.php, which calls getAllClasses() a
 * **Fixed: missing German translations**
 
 24 texts of the module (fe "Superuser accounts cannot be deleted on the frontend...", the activation page buttons, the profile page notice about a changed e-mail address and the uninstall message) had no German translation in languages/de.csv and were shown in English. The new unit test ModuleTranslationsTest checks every translatable text of the module, the pages, traits, helpers and config files against languages/de.csv, so a new text without translation is noticed by the test suite.
+
+* **Fixed: texts of the traits were not translated (fe the links inside the activation mail)**
+
+The traits used $this->_() for their texts. ProcessWire looks up these translations in the file of the class using the trait and its parent classes, but never in the trait file, where the translations are stored - so texts like "I have registered for an account - activate my account now", the reminder and deletion mail subjects and the password field labels of the profile form were always shown in English. The traits use __() now, which takes the translation from the file it is written in. ModuleTranslationsTest checks that no trait uses $this->_() anymore and also covers __() calls.

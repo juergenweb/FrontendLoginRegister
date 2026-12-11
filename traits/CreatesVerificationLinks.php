@@ -51,7 +51,7 @@ trait CreatesVerificationLinks
     protected function createActivationLink(User $user): string
     {
         return $this->createCodeLink('fl_activationpage', $user->fl_activation, null,
-            $this->_('I have registered for an account - activate my account now'));
+            __('I have registered for an account - activate my account now'));
     }
 
     /**
@@ -64,7 +64,7 @@ trait CreatesVerificationLinks
     protected function createNotRegisteredLink(User $user): string
     {
         return $this->createCodeLink('fl_activationpage', $user->fl_activation, 'notregisteredcode',
-            $this->_('I have not registered for an account - delete the account.'));
+            __('I have not registered for an account - delete the account.'));
     }
 
     /**

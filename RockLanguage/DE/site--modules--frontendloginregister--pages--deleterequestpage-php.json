@@ -13,6 +13,15 @@
         },
         "db4dc77f3565f5c02ba9f6deea3400a3": {
             "text": "Bitte den Link in der E-Mail anklicken"
+        },
+        "2c01b905fb41ce13778c94fb68c748f0": {
+            "text": "Ihr Konto ist gesperrt. Bitte entsperren Sie Ihr Konto zuerst mit dem Link, den wir an Ihre E-Mail-Adresse gesendet haben. Danach k\u00f6nnen Sie einen L\u00f6schungslink anfordern."
+        },
+        "08c87396303e655f093f15626d7bc6da": {
+            "text": "Ihr Konto wurde noch nicht aktiviert. Ein nicht aktiviertes Konto wird automatisch gel\u00f6scht, daher m\u00fcssen Sie keinen L\u00f6schungslink anfordern."
+        },
+        "40d4137c2a29e42580627ca9514431e7": {
+            "text": "F\u00fcr dieses Konto wurden zu viele Versuche mit einem falschen Passwort unternommen. Aus Sicherheitsgr\u00fcnden kann f\u00fcr dieses Konto im Moment kein L\u00f6schungslink angefordert werden. Bitte versuchen Sie es in einer Stunde erneut."
         }
     }
 }
