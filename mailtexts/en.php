@@ -1,6 +1,8 @@
 <?php
 declare(strict_types=1);
 
+namespace ProcessWire;
+
 /*
  * English texts for the emails
  * These texts will be saved to the database during the installation of the language file
@@ -26,7 +28,7 @@ HEREA;
 // text for the email including the tfa code
 $input_tfatext = <<<HEREA
 <p>Dear user</p>
-<p>Please enter the code below on the screen to login into your account.</p>
+<p>Please enter the code below on the screen to log in to your account.</p>
 <p><b>[[TFACODE]]</b></p>
 <p>Please note: This code is only valid for [[EXPIRATIONTIME]].</p>
 HEREA;
@@ -35,7 +37,8 @@ HEREA;
 $input_remindertext = <<<HEREA
 <p>Dear user</p>
 <p>You are receiving this email because you registered for an account at [[DOMAINVALUE]] on [[REGISTRATIONDATE]].</p>
-<p>Unfortunately, you have not activated your account until today. However, you have [[DAYSTODELETE]] left to activate your account before it will be deleted on [[DELETEDATE]].</p>
+<p>Unfortunately, you have not activated your account yet.<br />
+Without activation, your account will be deleted automatically on [[DELETEDATE]].</p>
 <p>To activate your account, please click on the following link to complete your registration:</p>
 <p>[[VERIFICATIONLINK]]</p>
 <p>If you have not registered for an account, please ignore this email or click the following link to delete the account and stop receiving emails.</p>
@@ -55,14 +58,14 @@ HEREA;
 $input_deleteaccounttext = <<<HEREA
 <p>Dear user</p>
 <p>You will receive this email, because you have requested a deletion link for your account at [[DOMAINVALUE]].<br />
-Please click the link to delete your account, but please note that this link is only valid for 5 minutes, and it only works if you are logged in.</p>
+Please click the link to delete your account, but please note that this link is only valid for [[EXPIRATIONTIME]], and it only works if you are logged in.</p>
 <p>[[DELETEACCOUNTLINK]]</p>
 HEREA;
 
 // text for the email containing the information that the non-verified account is deleted
 $input_deletion_confirmation = <<<HEREA
 <p>Dear user</p>
-<p>We want to inform you that your account at [[DOMAINVALUE]] has now been deleted on [[CURRENTDATETIMEVALUE]].<br />
+<p>We want to inform you that your account at [[DOMAINVALUE]] was deleted on [[CURRENTDATETIMEVALUE]].<br />
 The reason for the deletion is that your account has not been activated since your registration on [[REGISTRATIONDATE]].<br />
 To prevent inactive accounts, every account not verified will be deleted after a certain time automatically.<br />
 If you want to register again, please visit [[REGISTERURL]] and register once more.</p>
@@ -72,8 +75,8 @@ HEREA;
 // text for the mail to inform the user, that his account was blocked due to suspicious activities
 $input_unlock_account = <<<HEREA
 <p>Dear user</p>
-<p>You will receive this email, because we have detected suspicious activity on your user account account at [[DOMAINVALUE]].<br />
-Someone has tried unsuccessfully to login into your account by using [[LOGINTYPE]] in combination with various passwords.<br />
+<p>You will receive this email, because we have detected suspicious activity on your user account at [[DOMAINVALUE]].<br />
+Someone has tried unsuccessfully to log in to your account by using [[LOGINTYPE]] in combination with various passwords.<br />
 For security reasons we have locked your account now.<br />
 Please click the link and follow the instructions on the redirected page to unlock your account.<br />
 After that you can log in normally again.</p>

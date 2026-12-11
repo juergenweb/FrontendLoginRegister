@@ -382,6 +382,18 @@ class FrontendLoginRegisterPages extends Form
     }
 
     /**
+     * Get the lifetime of a deletion link as translated text including the unit (fe "5 minutes")
+     * Used inside the deletion mail ([[EXPIRATIONTIME]]) and the "link expired" message, so the
+     * texts always match DELETION_LINK_LIFETIME
+     * @return string
+     */
+    public function deletionLinkLifetimeText(): string
+    {
+        $minutes = max(1, intdiv(self::DELETION_LINK_LIFETIME, 60));
+        return sprintf($this->_n('%d minute', '%d minutes', $minutes), $minutes);
+    }
+
+    /**
      * Check if a "deletion" session is present and not expired
      * An expired session is removed
      * @return bool

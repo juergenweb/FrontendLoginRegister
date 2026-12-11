@@ -189,7 +189,7 @@ Two integration tests (createFormField() and the profile image preview for guest
 
 The test suite now runs on GitHub Actions on every push to main and on every pull request, with PHP 8.2, 8.3, 8.4 and 8.5. Only the unit tests run there - the integration tests need a local ProcessWire installation and are skipped automatically.
 
-## [Unreleased]
+## [2.1.0] 2026-12-11
 
 * **Fixed: invalid default sender address if $config->httpHosts contains a port ([#1](https://github.com/juergenweb/FrontendLoginRegister/issues/1))**
 
@@ -566,3 +566,23 @@ The pages offered as redirect target after login contained unpublished pages and
 * **Fixed: template file not deleted during uninstallation**
 
 uninstallTemplatesAndPages() built the file name from the template object. If the template did not exist anymore (fe after an aborted uninstallation), the file "templates/.php" was checked instead of the template file, so the file was left behind (new method deleteTemplateFile()).
+
+* **Fixed: unreplaced placeholder [[DAYSTODELETE]] in the English reminder email**
+
+The English default text of the reminder email contained the placeholder [[DAYSTODELETE]], which is not supported, so it appeared unreplaced in the mail. The sentence uses [[DELETEDATE]] now, like the German text. Already saved texts in the module configuration are not changed - please replace the placeholder there manually if you use the English default text.
+
+* **Changed: lifetime of the deletion link is no longer hard-coded in the texts**
+
+The deletion email supports the placeholder [[EXPIRATIONTIME]] now, and the default texts use it instead of "5 minutes". The "deletion link expired" message also uses the value of DELETION_LINK_LIFETIME (new method FrontendLoginRegisterPages::deletionLinkLifetimeText()).
+
+* **Fixed: placeholder information of the email texts in the module configuration**
+
+[[LOGINDATA]] and [[RESETTEXT]] had the same description, although they contain different texts - both are described correctly now. [[EXPIRATIONTIME]] is listed for the deletion email, and the key of [[LOGINTYPE]] does not contain a trailing space anymore. The German translations have been updated.
+
+* **Fixed: wording of the default email texts**
+
+English: removed the doubled word "account account", "login into" is "log in to" now, and the deletion confirmation says "was deleted on". The English language file declares the ProcessWire namespace like the German one. German: "Konto" is used consistently instead of a mix of "Konto" and "Account".
+
+* **Removed: unused session-based account lock in LoginPage**
+
+LoginPage::handleFailedLoginAttempt() locked an account only if a session entry with the submitted usernames/emails existed, but this entry was never written - neither by FrontendForms nor by this module - so the code was never executed. Accounts are locked by the failed-logins counter per account only (registerFailedLogin(), lockAccountAfterFailedLogins()), which also works across sessions. The method has been replaced by ajaxBodyAfterFailedLogin(), which only adds the body text again on Ajax submissions. LoginPage::arrayKeysMulti() and ArrayHelper::arrayKeysMulti(), which were only used there, have been removed. addLogFailedLoginAttempt() checks its conditions only once now.

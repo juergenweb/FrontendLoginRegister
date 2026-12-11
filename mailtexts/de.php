@@ -35,9 +35,9 @@ HEREA;
 // text for the email to remind the user to activate his account
 $input_remindertext = <<<HEREA
 <p>Lieber Nutzer</p>
-<p>Sie erhalten diese E-Mail, weil Sie sich am [[REGISTRATIONDATE]] für einen Account bei [[DOMAINVALUE]] registriert haben.</p>
-<p>Leider haben Sie Ihren Account bis heute noch nicht aktiviert.<br />
-Ohne Aktivierung wird Ihr Account jedoch am [[DELETEDATE]] automatisch gelöscht.</p>
+<p>Sie erhalten diese E-Mail, weil Sie sich am [[REGISTRATIONDATE]] für ein Konto bei [[DOMAINVALUE]] registriert haben.</p>
+<p>Leider haben Sie Ihr Konto bis heute noch nicht aktiviert.<br />
+Ohne Aktivierung wird Ihr Konto jedoch am [[DELETEDATE]] automatisch gelöscht.</p>
 <p>Um Ihr Konto zu aktivieren, klicken Sie bitte auf den folgenden Link, um Ihre Registrierung abzuschließen:</p>
 <p>[[VERIFICATIONLINK]]</p>
 <p>Wenn Sie sich nicht für ein Konto registriert haben, ignorieren Sie bitte diese E-Mail oder klicken Sie auf den folgenden Link, um das Benutzerkonto zu löschen und keine weiteren E-Mails mehr zu erhalten.</p>
@@ -57,15 +57,15 @@ HEREA;
 $input_deleteaccounttext = <<<HEREA
 <p>Lieber Nutzer</p>
 <p>Sie erhalten diese E-Mail, weil Sie einen Löschungslink für Ihr Konto bei [[DOMAINVALUE]] angefordert haben.<br />
-Bitte klicken Sie auf den Link, um Ihr Konto zu löschen. Bitte beachten Sie, dass dieser Link nur 5 Minuten lang gültig ist und nur funktioniert, wenn Sie angemeldet sind.</p>
+Bitte klicken Sie auf den Link, um Ihr Konto zu löschen. Bitte beachten Sie, dass dieser Link nur [[EXPIRATIONTIME]] lang gültig ist und nur funktioniert, wenn Sie angemeldet sind.</p>
 <p>[[DELETEACCOUNTLINK]]</p>
 HEREA;
 
 // text for the email containing the information that the non-verified account is deleted
 $input_deletion_confirmation = <<<HEREA
 <p>Lieber Nutzer</p>
-<p>Wir möchten Sie darüber informieren, dass Ihr Konto bei [[DOMAINVALUE]] nun am [[CURRENTDATETIMEVALUE]] gelöscht wurde.<br />
-Der Grund für die Löschung ist, dass Ihr Account seit Ihrer Registrierung am [[REGISTRATIONDATE]] nicht aktiviert wurde.<br />
+<p>Wir möchten Sie darüber informieren, dass Ihr Konto bei [[DOMAINVALUE]] am [[CURRENTDATETIMEVALUE]] gelöscht wurde.<br />
+Der Grund für die Löschung ist, dass Ihr Konto seit Ihrer Registrierung am [[REGISTRATIONDATE]] nicht aktiviert wurde.<br />
 Um inaktiven Konten vorzubeugen, wird jedes nicht verifizierte Konto nach einer gewissen Zeit automatisch gelöscht.<br />
 Wenn Sie sich erneut registrieren möchten, besuchen Sie bitte [[REGISTERURL]] und registrieren Sie sich erneut.</p>
 <p>Wir wünschen Ihnen einen schönen Tag!</p>

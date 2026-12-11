@@ -541,7 +541,7 @@ class LoginPage extends FrontendLoginRegisterPages
                     $this->lockAccountAfterFailedLogins($submittedUser);
                 }
             }
-            $content .= $this->handleFailedLoginAttempt();
+            $content .= $this->ajaxBodyAfterFailedLogin();
         }
 
         // create error messages from session if present
@@ -609,106 +609,18 @@ class LoginPage extends FrontendLoginRegisterPages
     }
 
     /**
-     * Handle an invalid login form submission: detect and act on too many failed login attempts
-     * (lock the account and send the unlock mail), and re-collect the prepended body text on Ajax submissions
-     * Extracted from render() to keep the credentials-step branch readable
+     * Get the markup to add to the form after an invalid login form submission
+     * On Ajax submissions, the prepended body text has to be added again.
+     * Accounts are locked only by the failed-logins counter per account (see registerFailedLogin()
+     * and lockAccountAfterFailedLogins()) - the former session-based lock was never executed and
+     * has been removed.
      * @return string - additional markup to append to the form's content (fe the re-prepended body text)
      * @throws WireException
      * @throws WirePermissionException
      */
-    protected function handleFailedLoginAttempt(): string
+    protected function ajaxBodyAfterFailedLogin(): string
     {
-        $content = '';
-
-        // grab the username or email field: depends on the login type set
-        $user_field_name = $this->getAttribute('id') . '-' . $this->loginregisterConfig['input_selectlogin'];
-
-        if ($this->wire('session')->get($user_field_name)) {
-            $keys = $this->arrayKeysMulti($this->wire('session')->get($user_field_name));
-
-            // set lock if $session blocked is set - the constructor always calls
-            // setMaxAttempts(5), so getMaxAttempts() is always truthy here; there used to be a
-            // fallback "else" branch for when maxAttempts is not set, but it could never be
-            // reached and has been removed
-            $limit_reached = (!is_null($this->wire('session')->get('blocked')));
-            if ($limit_reached) {
-                $lock_account = false; // set to false by default
-
-                // check if always the same username or email was used
-                if (count(array_unique($keys)) === 1) {
-                    // the same email or username was always used for the login attempts
-                    // so check if a user exists with this username or email in the database
-                    $type = ($this->loginregisterConfig['input_selectlogin'] == 'username') ? 'name' : $this->loginregisterConfig['input_selectlogin'];
-
-                    // sanitize the values before database call
-                    $value = $this->wire('input')->post(
-                        $this->getID() . '-' . $this->loginregisterConfig['input_selectlogin']
-                    );
-                    if ($type == 'email') {
-                        $sanitized_value = $this->wire('sanitizer')->email($value);
-                    } else {
-                        $sanitized_value = $this->wire('sanitizer')->pageName($value);
-                    }
-                    $checkuser = $this->wire('users')->get($type . '=' . $sanitized_value);
-                    if ($checkuser->id != 0) {
-                        $user = $checkuser;
-                        // user was found
-                        // for the rare case that the form will be submitted again to prevent creation of new code
-                        // do not create and send a code once more
-                        $lock_account = (!$user->fl_unlockaccount);
-                    }
-                }
-
-                // run code only if $lock_account is true
-                if ($lock_account) {
-                    // generate a random code
-                    $lockCode = $this->createQueryCode(); // create the lock code
-
-                    // send the email with the code to unlock the account and store the code inside the db
-                    if ($this->sendAccountLockedMail($user, $lockCode)) {
-                        // remove session blocked if present because the account has been locked
-                        $this->wire('session')->remove('blocked');
-                        // remove the attempts' session
-                        $this->wire('session')->remove('attempts');
-
-                        // save the lock code inside the database
-                        $user->setOutputFormatting(false);
-                        $user->fl_unlockaccount = TextHelper::hashCode($lockCode); // only the hash of the code
-                        $user->save();
-                        $user->setOutputFormatting();
-
-                        // output alert message that the account is locked now
-                        $alert_text = [
-                            $this->_('Unfortunately, too many unsuccessful login attempts were made, so this user account has now been blocked for security reasons.'),
-                            $this->_('An email with a link to unlock your account has been sent to your email address.'),
-                            $this->_('Please follow the instructions inside the email to unlock your account.')
-                        ];
-                        $this->setAlert('alert_dangerClass', implode('<br>', $alert_text));
-
-                        // do not display the form after the account is locked
-                        $this->showForm = false;
-                    }
-                }
-            }
-        }
-        if ($this->getSubmitWithAjax()) {
-            $content .= $this->prependBody();
-        }
-
-        return $content;
-    }
-
-    /**
-     * Get all username/email inputs of the unsuccessful login attempts
-     * Will be needed to check if login attempts are always with the same username or email
-     * Pure logic lives in FrontendLoginRegister\ArrayHelper::arrayKeysMulti() (unit-tested
-     * there) - this method just delegates so the existing call site keeps working unchanged.
-     * @param array $array - the session array
-     * @return array
-     */
-    protected function arrayKeysMulti(array $array): array
-    {
-        return ArrayHelper::arrayKeysMulti($array);
+        return $this->getSubmitWithAjax() ? $this->prependBody() : '';
     }
 
     /**
@@ -718,17 +630,11 @@ class LoginPage extends FrontendLoginRegisterPages
      */
     protected function addLogFailedLoginAttempt(): void
     {
-        // check if logging is enabled and max attempts are set
-        if (($this->frontendForms->input_logFailedAttempts) && ($this->getMaxAttempts())) {
-            // check if the max number of attempts is reached
-            if (($this->getMaxAttempts()) && ($this->frontendForms->input_logFailedAttempts)) {
-                if (($this->getMaxAttempts() - $this->wire('session')->attempts) === 0) {
-                    // write the log file
-                    $log = new WireLog();
-                    $ip_address = $this->wire('session')->getIP();
-                    $log->save('failed-logins', 'IP: ' . $ip_address);
-                }
-            }
+        // log only if logging is enabled, max attempts are set and the max number of attempts is reached
+        if ($this->frontendForms->input_logFailedAttempts && $this->getMaxAttempts()
+            && ($this->getMaxAttempts() - (int)$this->wire('session')->attempts) === 0) {
+            $log = new WireLog();
+            $log->save('failed-logins', 'IP: ' . $this->wire('session')->getIP());
         }
     }
 

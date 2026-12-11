@@ -255,7 +255,10 @@ class DeleteRequestPage extends FrontendLoginRegisterPages
             $mail_sent = $this->sendLocalizedMail(
                 $targetUser,
                 'input_deleteaccounttext',
-                ['deleteaccountlink' => $this->createCodeLink('fl_deleteaccountpage', $deleteCode)],
+                [
+                    'deleteaccountlink' => $this->createCodeLink('fl_deleteaccountpage', $deleteCode),
+                    'expirationtime' => $this->deletionLinkLifetimeText(),
+                ],
                 $this->_('Action required to delete your account'),
                 $this->_('Please click the link inside the mail')
             );

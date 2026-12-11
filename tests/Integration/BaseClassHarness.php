@@ -115,6 +115,11 @@ class LoginPageSecurityHarness extends LoginPage
         $this->handleValidLogin($user);
     }
 
+    public function callAjaxBodyAfterFailedLogin(): string
+    {
+        return $this->ajaxBodyAfterFailedLogin();
+    }
+
     public function isFormShown(): bool
     {
         return (bool)$this->showForm;

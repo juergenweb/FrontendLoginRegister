@@ -22,6 +22,7 @@ use function ProcessWire\wire;
  *   at most once per MAIL_COOLDOWN.
  * - The activation reminder for not activated accounts is sent at most once per MAIL_COOLDOWN.
  * - The Tfa hooks are registered only once per request, even with more than one login form.
+ * - Session values (fe "blocked") never lock an account - only the counter per account does.
  */
 final class LoginPageSecurityIntegrationTest extends IntegrationTestCase
 {
@@ -127,6 +128,35 @@ final class LoginPageSecurityIntegrationTest extends IntegrationTestCase
 
         $this->assertSame(1, $this->sentMails);
         $this->assertNotSame('', (string)$second->getAlert()->getText());
+    }
+
+    public function testAFailedLoginBelowTheCounterLimitDoesNotLockTheAccount(): void
+    {
+        $user = $this->createUser();
+        $this->interceptMails(1);
+        // the session values the former session-based lock was reading - they must have no effect
+        $this->wire('session')->set('login-form-username', [$user->name => [1, 2, 3]]);
+        $this->wire('session')->set('login-form-email', [$user->email => [1, 2, 3]]);
+        $this->wire('session')->set('blocked', 'maxAttempts');
+        try {
+            $page = new LoginPageSecurityHarness();
+            $page->callRegisterFailedLogin($user);
+
+            $this->assertSame('', $page->callAjaxBodyAfterFailedLogin());
+            $this->assertSame('', (string)$this->reloadUser($user)->getUnformatted('fl_unlockaccount'));
+            $this->assertSame(0, $this->sentMails);
+            $this->assertTrue($page->isFormShown());
+        } finally {
+            $this->wire('session')->remove('login-form-username');
+            $this->wire('session')->remove('login-form-email');
+            $this->wire('session')->remove('blocked');
+        }
+    }
+
+    public function testTheSessionBasedLockHasBeenRemoved(): void
+    {
+        $this->assertFalse(method_exists(LoginPage::class, 'handleFailedLoginAttempt'));
+        $this->assertFalse(method_exists(LoginPage::class, 'arrayKeysMulti'));
     }
 
     public function testTfaHooksAreRegisteredOnlyOncePerRequest(): void

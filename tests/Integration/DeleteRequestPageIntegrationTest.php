@@ -165,6 +165,32 @@ final class DeleteRequestPageIntegrationTest extends IntegrationTestCase
         $this->assertSame(TextHelper::hashCode($matches[1]), $stored);
     }
 
+    public function testTheDeletionMailContainsTheLifetimeOfTheLink(): void
+    {
+        $user = $this->createUser();
+        $body = '';
+        $this->hookIds[] = wire()->addHookBefore('WireMail::send', function (HookEvent $event) use (&$body) {
+            $body = (string)$event->object->bodyHTML;
+            $event->replace = true;
+            $event->return = 1;
+        });
+        $page = new DeleteRequestPageHarness();
+        $page->useMailText('input_deleteaccounttext', '<p>Valid for [[EXPIRATIONTIME]]: [[DELETEACCOUNTLINK]]</p>');
+
+        $this->assertTrue($page->callSendDeletionLink($user));
+
+        $this->assertStringNotContainsString('[[EXPIRATIONTIME]]', $body);
+        $this->assertStringContainsString('Valid for ' . $page->deletionLinkLifetimeText() . ':', $body);
+    }
+
+    public function testTheLifetimeTextMatchesTheLifetimeConstant(): void
+    {
+        $page = new DeleteRequestPageHarness();
+        $minutes = intdiv(DeleteRequestPageHarness::DELETION_LINK_LIFETIME, 60);
+
+        $this->assertStringStartsWith($minutes . ' ', $page->deletionLinkLifetimeText());
+    }
+
     public function testDeletionCodeIsRemovedAgainWhenTheMailFails(): void
     {
         $user = $this->createUser();

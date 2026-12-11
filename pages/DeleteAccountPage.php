@@ -215,8 +215,8 @@ class DeleteAccountPage extends FrontendLoginRegisterPages
     private function checkForDeletionLinkExpired(): bool
     {
         if ((time() - (int)$this->user->getUnformatted('fl_deleteaccountdatetime')) > self::DELETION_LINK_LIFETIME) {
-            $this->setAlert('alert_dangerClass', sprintf($this->_('Your deletion link is expired. It was only valid for 5 minutes. Please %s for a new deletion link.'),
-                $this->requestLink()->render()));
+            $this->setAlert('alert_dangerClass', sprintf($this->_('Your deletion link is expired. It was only valid for %1$s. Please %2$s for a new deletion link.'),
+                $this->deletionLinkLifetimeText(), $this->requestLink()->render()));
             $this->showForm = false;
 
             // delete deletion code and time

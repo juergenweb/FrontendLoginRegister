@@ -65,6 +65,22 @@ class DeleteRequestPageHarness extends DeleteRequestPage
         return $this->sendDeletionLink($user);
     }
 
+    /**
+     * Use the given text for a mail text in every language
+     * @param string $configKey - fe input_deleteaccounttext
+     * @param string $text
+     * @return void
+     */
+    public function useMailText(string $configKey, string $text): void
+    {
+        foreach (array_keys($this->loginregisterConfig) as $key) {
+            if (str_starts_with((string)$key, $configKey . '__')) {
+                $this->loginregisterConfig[$key] = $text;
+            }
+        }
+        $this->loginregisterConfig[$configKey] = $text;
+    }
+
     public function siteLanguageId(): int
     {
         return (int)$this->site_language_id;

@@ -61,34 +61,4 @@ class ArrayHelper
         }
         return $filtered;
     }
-
-    /**
-     * Recursively collect all keys of a (possibly nested) array, without the index keys of lists.
-     * PHP converts numeric string keys (fe the username "12345") to integers, so integer keys
-     * cannot be dropped in general - only the keys of lists (keys 0, 1, 2, ... in this order) are index keys.
-     * All other keys are returned as strings.
-     * Pure logic extracted from LoginPage::arrayKeysMulti() - used there to find which
-     * username/email values a session's failed-login-attempts array was keyed by, so
-     * numeric (list-index) keys are noise that has to be filtered out.
-     * @param array $array
-     * @return array - the keys (as strings) found anywhere in the array, without index keys of lists
-     */
-    public static function arrayKeysMulti(array $array): array
-    {
-        $keys = [];
-        // same as array_is_list(), which needs PHP 8.1 (the module supports PHP 8.0)
-        $isList = ($array === []) || (array_keys($array) === range(0, count($array) - 1));
-
-        foreach ($array as $key => $value) {
-            if (!$isList) {
-                $keys[] = (string)$key;
-            }
-
-            if (is_array($value)) {
-                $keys = array_merge($keys, self::arrayKeysMulti($value));
-            }
-        }
-
-        return $keys;
-    }
 }

@@ -140,6 +140,19 @@ final class DeleteAccountPageIntegrationTest extends IntegrationTestCase
         $this->assertTrue($this->userExists($user));
     }
 
+    public function testTheExpiredMessageContainsTheLifetimeOfTheLink(): void
+    {
+        $code = $this->newCode();
+        $user = $this->createUserWithDeletionCode($code, time() - 3600);
+        $this->loginAs($user);
+
+        $page = new DeleteAccountPageHarness($code);
+        $text = (string)$page->getAlert()->getText();
+
+        $this->assertStringContainsString($page->deletionLinkLifetimeText(), $text);
+        $this->assertStringNotContainsString('%', $text);
+    }
+
     public function testSuperuserCannotDeleteTheOwnAccount(): void
     {
         $code = $this->newCode();

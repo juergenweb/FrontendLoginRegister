@@ -212,7 +212,7 @@ class FrontendLoginRegister extends WireData implements Module, ConfigurableModu
             'summary' => 'User login/registration component for ProcessWire using the FrontendForms module.',
             'author' => "Jürgen Kern",
             'href' => 'https://github.com/juergenweb/FrontendLoginRegister',
-            'version' => '2.0.1',
+            'version' => '2.1.0',
             'singular' => true,
             'autoload' => true,
             'requires' => ['PHP>=8.0.0', 'ProcessWire>=3.0.195', 'FrontendForms>=3.0.0', 'LazyCron'],
@@ -1335,8 +1335,8 @@ class FrontendLoginRegister extends WireData implements Module, ConfigurableModu
         $passwordforgottenemail->description = $this->_('Enter the text for the mail which contains a link to reset the password, if the user has forgotten his login data.');
         $passwordforgottenemail->info = [
             '[[DOMAINVALUE]]' => $this->_('The domain of your site (fe http://mysite.com).'),
-            '[[LOGINDATA]]' => $this->_('Text used depends on your settings: could be either password  or username and password.'),
-            '[[RESETTEXT]]' => $this->_('Text used depends on your settings: could be either password  or username and password.'),
+            '[[LOGINDATA]]' => $this->_('Depends on your settings: could be either the password or the login data (password and/or username).'),
+            '[[RESETTEXT]]' => $this->_('Depends on your settings: could be either the password or the login data (short form without the explanation in brackets).'),
             '[[RECOVERPASSWORDLINK]]' => $this->_('Link which contains the recover code to create new login data for the account.')
         ];
         $passwordforgottenemail_notes = $this->_('The placeholder [[RECOVERPASSWORDLINK]] must be present inside the text, because it contains the link to create a new password.');
@@ -1355,6 +1355,7 @@ class FrontendLoginRegister extends WireData implements Module, ConfigurableModu
         $deleteaccountemail->info = [
             '[[DOMAINVALUE]]' => $this->_('The domain of your site (fe http://mysite.com).'),
             '[[DELETEACCOUNTLINK]]' => $this->_('Link which contains the deletion code to delete the account permanently.'),
+            '[[EXPIRATIONTIME]]' => $this->_('The time the deletion link is valid including the unit (fe 5 minutes).'),
         ];
         $deleteaccountemail_notes = $this->_('The placeholder [[DELETEACCOUNTLINK]] must be present inside the text, because it contains the link to delete the account.');
         $deleteaccountemail_notes .= '<br>' . $this->_('All other placeholders are optional.');
@@ -1387,7 +1388,7 @@ class FrontendLoginRegister extends WireData implements Module, ConfigurableModu
         $unlock_account->description = $this->_('Enter the text for the email, that will be send to the user after the account was locked.');
         $unlock_account->info = [
             '[[DOMAINVALUE]]' => $this->_('The domain of your site (fe http://mysite.com).'),
-            '[[LOGINTYPE]] ' => $this->_('Depends on your settings: could be either email or username.'),
+            '[[LOGINTYPE]]' => $this->_('Depends on your settings: could be either email or username.'),
             '[[UNLOCKACCOUNTLINK]]' => $this->_('Link which contains the unlock code to unlock the account if it was locked after to much failed login attempts.')
         ];
         $unlock_account_notes = $this->_('The placeholder [[UNLOCKACCOUNTLINK]] must be present inside the text, because it contains the link unlock the account.');
