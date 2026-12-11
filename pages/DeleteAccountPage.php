@@ -26,14 +26,6 @@ use ProcessWire\WirePermissionException;
 
 class DeleteAccountPage extends FrontendLoginRegisterPages
 {
-    // NOTE: $fl_deleteaccount and $fl_deleteaccountdatetime below are never read or written
-    // anywhere in this class - the actual deletion code/timestamp fields live on the User page
-    // object ($this->user->fl_deleteaccount / $this->user->fl_deleteaccountdatetime, used in
-    // checkForDeletionLinkExpired() below), not on these class properties. Left untouched here
-    // since removing them is a separate, behavior-neutral cleanup decision - candidates for
-    // removal in a follow-up.
-    protected string $fl_deleteaccount = '';
-    protected int|string $fl_deleteaccountdatetime = '';
     protected bool $deletionAllowed = false; // true only if the deletion form has been built for the logged-in user
 
     /**
@@ -54,13 +46,13 @@ class DeleteAccountPage extends FrontendLoginRegisterPages
         if ($this->wire('user')->isGuest()) {
             // create a session for usage in login page and add query string as session value
             $deletion_code = $this->wire('input')->queryStringClean(['validNames' => ['deleteaccountcode']]);
-            $this->wire('session')->set('deletion', $deletion_code);
+            $this->startDeletionSession($deletion_code);
 
             // redirect to the login page
             $this->wire('session')->redirect($this->login_page->url);
         }
 
-        $this->wire('session')->remove('deletion');
+        $this->clearDeletionSession();
 
         $this->initDeletionForm();
     }
@@ -170,7 +162,36 @@ class DeleteAccountPage extends FrontendLoginRegisterPages
         if ($this->accountDeletionForbidden($this->user)) {
             return false;
         }
-        return (bool)$this->wire('users')->delete($this->user);
+        try {
+            return (bool)$this->wire('users')->delete($this->user);
+        } catch (WireException $e) {
+            // fe a locked user page - ProcessWire throws instead of returning false; show the
+            // error alert instead of an error page and keep the reason in the log
+            $log = new WireLog();
+            $log->save('account-deletion', 'Could not delete user ID ' . $this->user->id . ': ' . $e->getMessage());
+            return false;
+        }
+    }
+
+    /**
+     * The text shown if the account could not be deleted
+     * @return string
+     */
+    protected function deletionErrorText(): string
+    {
+        return $this->_('Unfortunately there was a technical problem deleting your account. Please try it once more or contact the webmaster of the site.');
+    }
+
+    /**
+     * Log out the visitor after the own account has been deleted
+     * Otherwise the deleted user would still count as logged in until the end of the request
+     * (fe for the navigation of the template), and the session data would be kept.
+     * @return void
+     * @throws WireException
+     */
+    protected function logoutDeletedUser(): void
+    {
+        $this->wire('session')->logout();
     }
 
     /**
@@ -193,7 +214,7 @@ class DeleteAccountPage extends FrontendLoginRegisterPages
      */
     private function checkForDeletionLinkExpired(): bool
     {
-        if ((time() - $this->user->getUnformatted('fl_deleteaccountdatetime')) > 300) {
+        if ((time() - (int)$this->user->getUnformatted('fl_deleteaccountdatetime')) > self::DELETION_LINK_LIFETIME) {
             $this->setAlert('alert_dangerClass', sprintf($this->_('Your deletion link is expired. It was only valid for 5 minutes. Please %s for a new deletion link.'),
                 $this->requestLink()->render()));
             $this->showForm = false;
@@ -247,9 +268,11 @@ class DeleteAccountPage extends FrontendLoginRegisterPages
 
         if ($this->isValid()) {
             // delete the user
-            if (!$this->deleteConfirmedAccount()) {
+            if ($this->deleteConfirmedAccount()) {
+                $this->logoutDeletedUser();
+            } else {
                 // problem deleting the user - set an alert to inform the user
-                $this->setAlert('alert_dangerClass', $this->_('Unfortunately there was a technical problem deleting your account. Please try it once more or contact the webmaster of the site.'));
+                $this->setAlert('alert_dangerClass', $this->deletionErrorText());
             }
         } else {
             if ($this->getSubmitWithAjax()) {

@@ -31,6 +31,10 @@ class DeleteAccountPageHarness extends DeleteAccountPage
 {
     private bool $simulateSubmission = false;
 
+    /** @var int - how often logoutDeletedUser() has been called (the real logout is not run: it
+     *  destroys the PHP session, which does not work in the CLI test process) */
+    public int $logoutCalls = 0;
+
     public function __construct(string $code)
     {
         FrontendLoginRegisterPages::__construct('deletion-form');
@@ -62,6 +66,31 @@ class DeleteAccountPageHarness extends DeleteAccountPage
     public function callPrependBody(): string
     {
         return $this->prependBody();
+    }
+
+    public function callStartDeletionSession(string $queryString): void
+    {
+        $this->startDeletionSession($queryString);
+    }
+
+    public function callHasValidDeletionSession(): bool
+    {
+        return $this->hasValidDeletionSession();
+    }
+
+    public function callClearDeletionSession(): void
+    {
+        $this->clearDeletionSession();
+    }
+
+    public function callDeletionErrorText(): string
+    {
+        return $this->deletionErrorText();
+    }
+
+    protected function logoutDeletedUser(): void
+    {
+        $this->logoutCalls++;
     }
 
     public function callSuperuserDeletionText(): string

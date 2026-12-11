@@ -25,6 +25,11 @@ use FrontendForms\Link as Link;
 
 class FrontendLoginRegisterPages extends Form
 {
+    /**
+     * Number of seconds a deletion link (and the related "deletion" session) is valid
+     */
+    public const DELETION_LINK_LIFETIME = 300;
+
     // mail sending (sendLocalizedMail, sendReminderMail, sendDeletionConfirmationMail, sender helpers)
     use SendsLocalizedMail;
     // verification codes and links (activation/deletion/recovery links, querystring code lookup)
@@ -269,6 +274,54 @@ class FrontendLoginRegisterPages extends Form
             ->removeCSSClass('alert_warningClass')
             ->setCSSClass($cssClass)
             ->setText($text);
+    }
+
+    /**
+     * Start the "deletion" session: a guest clicked the deletion link and is redirected to the
+     * login page first; after the login he will be redirected back to the deletion page
+     * The time is stored too, so the session expires together with the deletion link and does not
+     * redirect later, unrelated logins of the same browser session to the deletion page.
+     * @param string $queryString - the deletion query string (fe "deleteaccountcode=...")
+     * @return void
+     * @throws WireException
+     */
+    protected function startDeletionSession(string $queryString): void
+    {
+        $this->wire('session')->set('deletion', $queryString);
+        $this->wire('session')->set('deletion_time', time());
+    }
+
+    /**
+     * Check if a "deletion" session is present and not expired
+     * An expired session is removed
+     * @return bool
+     * @throws WireException
+     */
+    protected function hasValidDeletionSession(): bool
+    {
+        $session = $this->wire('session');
+        if (!$session->get('deletion')) {
+            return false;
+        }
+        $started = (int)$session->get('deletion_time');
+        if ((time() - $started) > self::DELETION_LINK_LIFETIME) {
+            $this->clearDeletionSession();
+            return false;
+        }
+        return true;
+    }
+
+    /**
+     * Remove all session values of the "deletion" process
+     * @return void
+     * @throws WireException
+     */
+    protected function clearDeletionSession(): void
+    {
+        $session = $this->wire('session');
+        $session->remove('deletion');
+        $session->remove('deletion_time');
+        $session->remove('showed');
     }
 
     /**

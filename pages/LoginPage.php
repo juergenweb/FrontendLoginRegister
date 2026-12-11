@@ -72,7 +72,9 @@ class LoginPage extends FrontendLoginRegisterPages
         // Hook to replace emailCode method entirely
         $this->addHookBefore('TfaEmail::emailCode', $this, 'emailCode');
 
-        if ($this->wire('session')->get('deletion')) {
+        // an expired "deletion" session is removed here, so it does not redirect this login to the
+        // deletion page
+        if ($this->hasValidDeletionSession()) {
             $this->deletionCode = '?' . $this->wire('session')->get('deletion');
         }
     }

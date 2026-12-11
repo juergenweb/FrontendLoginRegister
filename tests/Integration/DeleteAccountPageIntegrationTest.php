@@ -7,6 +7,7 @@ namespace FrontendLoginRegister\Tests\Integration;
 require_once __DIR__ . '/bootstrap.php';
 require_once __DIR__ . '/DeleteAccountPageHarness.php';
 
+use FrontendLoginRegister\DeleteAccountPage;
 use ProcessWire\Page;
 use ProcessWire\User;
 
@@ -19,6 +20,10 @@ use function ProcessWire\wire;
  *   case, so a submitted empty form could delete the account the code belongs to - also a
  *   foreign one - without its password.
  * - Superuser accounts cannot be deleted on the frontend.
+ * - The "deletion" session expires together with the deletion link.
+ * - The visitor is logged out after the own account has been deleted.
+ * - A failing deletion (fe locked user page) shows the error alert instead of an error page.
+ * - The unused properties $fl_deleteaccount/$fl_deleteaccountdatetime have been removed.
  */
 final class DeleteAccountPageIntegrationTest extends IntegrationTestCase
 {
@@ -37,12 +42,20 @@ final class DeleteAccountPageIntegrationTest extends IntegrationTestCase
             wire()->wire('page', $this->originalPage);
             $this->originalPage = null;
         }
+        $this->wire('session')->remove('deletion');
+        $this->wire('session')->remove('deletion_time');
+        $this->wire('session')->remove('showed');
         // log out again (the tests act as a logged-in user)
         $this->wire('users')->setCurrentUser($this->wire('users')->getGuestUser());
         foreach ($this->createdUsers as $user) {
             $this->wire('pages')->uncache($user);
             $fresh = $this->wire('users')->get($user->id);
             if ($fresh->id) {
+                if ($fresh->hasStatus(Page::statusLocked)) {
+                    $fresh->of(false);
+                    $fresh->removeStatus(Page::statusLocked);
+                    $fresh->save();
+                }
                 $this->wire('users')->delete($fresh);
             }
         }
@@ -63,6 +76,8 @@ final class DeleteAccountPageIntegrationTest extends IntegrationTestCase
         $page->simulateSubmission()->render();
 
         $this->assertFalse($this->userExists($user));
+        // the deleted user is logged out
+        $this->assertSame(1, $page->logoutCalls);
     }
 
     public function testSubmissionWithTheCodeOfAnotherAccountDeletesNothing(): void
@@ -156,6 +171,64 @@ final class DeleteAccountPageIntegrationTest extends IntegrationTestCase
 
         $expected = $deletePage->hasField('body') ? (string)$deletePage->getFormatted('body') : '';
         $this->assertSame($expected, $body);
+    }
+
+    public function testFailingDeletionShowsTheErrorAlertInsteadOfAnErrorPage(): void
+    {
+        $code = $this->newCode();
+        $user = $this->createUserWithDeletionCode($code);
+        // a locked page cannot be deleted - ProcessWire throws a WireException in this case
+        $user->of(false);
+        $user->addStatus(Page::statusLocked);
+        $user->save();
+        $this->loginAs($user);
+
+        $page = new DeleteAccountPageHarness($code);
+        $this->assertTrue($page->isDeletionAllowed());
+
+        $page->simulateSubmission()->render();
+
+        $this->assertTrue($this->userExists($user));
+        $this->assertSame(0, $page->logoutCalls);
+        $this->assertSame($page->callDeletionErrorText(), $page->getAlert()->getText());
+    }
+
+    public function testDeletionSessionIsValidWithinTheLifetimeOfTheDeletionLink(): void
+    {
+        $page = new DeleteAccountPageHarness($this->newCode());
+        $page->callStartDeletionSession('deleteaccountcode=abc');
+
+        $this->assertTrue($page->callHasValidDeletionSession());
+        $this->assertSame('deleteaccountcode=abc', $this->wire('session')->get('deletion'));
+    }
+
+    public function testExpiredDeletionSessionIsRemoved(): void
+    {
+        $page = new DeleteAccountPageHarness($this->newCode());
+        $page->callStartDeletionSession('deleteaccountcode=abc');
+        $this->wire('session')->set('showed', '1');
+        $this->wire('session')->set('deletion_time', time() - DeleteAccountPageHarness::DELETION_LINK_LIFETIME - 1);
+
+        $this->assertFalse($page->callHasValidDeletionSession());
+        $this->assertNull($this->wire('session')->get('deletion'));
+        $this->assertNull($this->wire('session')->get('deletion_time'));
+        $this->assertNull($this->wire('session')->get('showed'));
+    }
+
+    public function testDeletionSessionWithoutTimestampIsTreatedAsExpired(): void
+    {
+        // sessions started before this fix have no timestamp
+        $page = new DeleteAccountPageHarness($this->newCode());
+        $this->wire('session')->set('deletion', 'deleteaccountcode=abc');
+
+        $this->assertFalse($page->callHasValidDeletionSession());
+        $this->assertNull($this->wire('session')->get('deletion'));
+    }
+
+    public function testUnusedPropertiesHaveBeenRemoved(): void
+    {
+        $this->assertFalse(property_exists(DeleteAccountPage::class, 'fl_deleteaccount'));
+        $this->assertFalse(property_exists(DeleteAccountPage::class, 'fl_deleteaccountdatetime'));
     }
 
     private function newCode(): string

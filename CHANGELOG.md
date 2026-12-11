@@ -280,3 +280,17 @@ Deleting the last superuser locks everybody out of the admin area. The deletion 
 * **Fixed: prependBody() failed with output formatting turned off**
 
 With output formatting turned off (fe in API or CLI context) $page->body returns a LanguagesPageFieldValue object on multi-language sites, so prependBody() threw a TypeError. The formatted value of the body field is used now.
+
+* **Fixed: an aborted account deletion redirected later logins to the deletion page**
+
+If a guest clicked the deletion link, he was sent to the login page and a "deletion" session was stored. If he did not log in, this session stayed, and every later login in the same browser session was redirected to the deletion page. The session now expires together with the deletion link (5 minutes) and is removed completely when the deletion page is opened.
+
+* **Fixed: user stayed logged in after deleting the own account**
+
+The deleted user still counted as logged in until the end of the request and the session data was kept. The visitor is now logged out right after the deletion.
+
+* **Fixed: failing account deletion showed an error page**
+
+ProcessWire throws an exception instead of returning false if a user cannot be deleted (fe a locked user page). The exception is caught now, logged in the "account-deletion" log and the visitor sees the error alert.
+
+* **Removed unused properties $fl_deleteaccount and $fl_deleteaccountdatetime from DeleteAccountPage**
