@@ -316,13 +316,25 @@ class FrontendLoginRegisterPages extends Form
             $true = $this->wire('user')->isLoggedIn();
         }
         if ($true) {
-            if (($this->wire('languages')) && (count($this->wire('languages')) > 1)) {
-                // on multi-language site
-                $this->wire('session')->redirect($this->wire('pages')->get(1)->localUrl($this->wire('user')->language));
-            } else {
-                $this->wire('session')->redirect($this->wire('pages')->get(1)->url);
-            }
+            $this->wire('session')->redirect($this->homepageUrl());
         }
+    }
+
+    /**
+     * Get the URL of the homepage in the language of the current visitor
+     * On a single-language site (or without language support) this is the plain homepage URL
+     * @return string
+     * @throws WireException
+     * @throws WirePermissionException
+     */
+    protected function homepageUrl(): string
+    {
+        $homepage = $this->wire('pages')->get(1);
+        if (($this->wire('languages')) && (count($this->wire('languages')) > 1)) {
+            // on multi-language site
+            return $homepage->localUrl($this->wire('user')->language);
+        }
+        return $homepage->url;
     }
 
     /**

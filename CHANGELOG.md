@@ -247,3 +247,24 @@ The hook set the return value to the HookEvent object itself. It no longer touch
 
 setPageVisitedSession() is hooked after Page::render, so every page rendered inside a template ($otherPage->render()) overwrote the page which is used for the redirect after login. Only the requested page is stored now - not Ajax requests and not the 404 page - and the session is only written if the value changes. The decision logic lives in the new helper class PageTrackingHelper.
 
+* **Security: activation page changed accounts on the plain page request**
+
+The activation link and the "I have not registered" link activated or deleted the account as soon as the page was opened. Many mail providers and security gateways open every link inside an email automatically to scan it, so an account could be deleted before the user clicked anything, or an account registered with a foreign email address could be activated without the owner of the address. The page now only shows a confirmation button; the account is activated or deleted after the form (protected by a CSRF token) has been submitted.
+
+* **Fixed: activation page deleted users without the Users API**
+
+Deleting an unregistered account used $page->delete() instead of $users->delete(), so hooks on Users::delete did not run. It now uses the Users API like DeleteAccountPage and the LazyCron jobs.
+
+* **Fixed: expired activation links still worked**
+
+An activation link stayed valid until the LazyCron job deleted the account, and LazyCron only runs on page views. The activation page now checks the same deadline as the LazyCron job. An expired link no longer activates the account; the account is deleted instead, so the visitor can register again right away. The page tells the visitor that the account was deleted because the activation link has expired and shows a link to the registration page (new hookable method registerLink()).
+
+* **Fixed: activation page could only be rendered once**
+
+A second call of render() (fe echo in the template plus __toString()) reported the code that had just been used as invalid. The markup of the first call is reused now and the action only runs once.
+
+* **Fixed: redirect from the activation page ignored the language of the visitor**
+
+If no code was present, the page redirected to "/" instead of the homepage in the visitor's language. The new method homepageUrl() is used for this redirect and by redirectToHomepage().
+
+* **Removed unused properties $fl_activation and $fl_activationdatetime from ActivationPage**
