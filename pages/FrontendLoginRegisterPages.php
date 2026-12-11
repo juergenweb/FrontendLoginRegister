@@ -82,7 +82,7 @@ class FrontendLoginRegisterPages extends Form
 
         // add sender email address containing the host name to the config properties
         // this is important to send mails from shared hosts
-        $this->loginregisterConfig['input_email'] = 'noreply@' . $this->wire('config')->httpHost;
+        $this->loginregisterConfig['input_email'] = TextHelper::defaultSenderEmail($this->wire('config')->httpHost);
 
         // set FrontendForms object
         $this->frontendForms = $this->wire('modules')->get('FrontendForms');

@@ -900,7 +900,7 @@ class LoginPage extends FrontendLoginRegisterPages
                 'tfacode' => '<div id="tfacode">' . $code . '</div>',
                 'expirationtime' => $this->secondsToTime($expire),
             ],
-            sprintf($this->_('Your authentication code for %s'), $this->wire('config')->httpHost),
+            sprintf($this->_('Your authentication code for %s'), TextHelper::hostWithoutPort($this->wire('config')->httpHost)),
             $this->_('Use this code to login into your account')
         );
 

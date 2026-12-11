@@ -64,4 +64,39 @@ final class TextHelperTest extends TestCase
             'blank lines are preserved as empty strings' => ["foo\n\nbar", ['foo', '', 'bar']],
         ];
     }
+
+    /*
+    |--------------------------------------------------------------------------
+    | hostWithoutPort() / defaultSenderEmail() - GitHub issue #1
+    |--------------------------------------------------------------------------
+    */
+
+    public static function hostProvider(): array
+    {
+        return [
+            'host with port' => ['example.com:8443', 'example.com'],
+            'host without port' => ['example.com', 'example.com'],
+            'subdomain with default https port' => ['example.ddev.site:443', 'example.ddev.site'],
+            'IPv6 host with port' => ['[::1]:8080', '[::1]'],
+            'localhost' => ['localhost', 'localhost'],
+            'localhost with port' => ['localhost:8080', 'localhost'],
+            'empty host' => ['', ''],
+        ];
+    }
+
+    #[DataProvider('hostProvider')]
+    public function testHostWithoutPortRemovesAPossiblePort(string $httpHost, string $expected): void
+    {
+        $this->assertSame($expected, TextHelper::hostWithoutPort($httpHost));
+    }
+
+    /**
+     * Regression test for GitHub issue #1: a port in $config->httpHost led to an invalid
+     * sender address like "noreply@example.com:8443".
+     */
+    #[DataProvider('hostProvider')]
+    public function testDefaultSenderEmailNeverContainsAPort(string $httpHost, string $expectedHost): void
+    {
+        $this->assertSame('noreply@' . $expectedHost, TextHelper::defaultSenderEmail($httpHost));
+    }
 }

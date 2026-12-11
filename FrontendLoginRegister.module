@@ -1329,7 +1329,7 @@ class FrontendLoginRegister extends WireData implements Module, ConfigurableModu
         $sender->placeholder = $this->_('fe. My company');
         $sender->description = $this->_('This name will be displayed as the sender of the emails sent by this module.');
         $sender->notes = sprintf($this->_('If no sender name will be entered, than %s will be used as the sender name.'),
-            'noreply@'.wire('config')->httpHost);
+            TextHelper::defaultSenderEmail(wire('config')->httpHost));
         $sender->useLanguages = true;
         $emailfieldset->add($sender);
 

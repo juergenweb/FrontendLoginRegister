@@ -7,6 +7,7 @@ namespace FrontendLoginRegister\Tests\Integration;
 require_once __DIR__ . '/bootstrap.php';
 require_once __DIR__ . '/SendsLocalizedMailHarness.php';
 
+use FrontendLoginRegister\TextHelper;
 use ProcessWire\WireMail;
 
 /**
@@ -38,10 +39,10 @@ final class SendsLocalizedMailIntegrationTest extends IntegrationTestCase
         $harness->callSetSenderEmail($mail);
 
         // FrontendLoginRegisterPages::__construct() always overwrites the module's "input_email"
-        // config value with "noreply@<httpHost>" (see its own comment: "important to send mails
+        // config value with "noreply@<httpHost without port>" (see its own comment: "important to send mails
         // from shared hosts"), so this is the only value setSenderEmail() can ever produce here,
         // regardless of what might otherwise be configured.
-        $this->assertSame('noreply@' . $this->wire('config')->httpHost, $mail->from);
+        $this->assertSame(TextHelper::defaultSenderEmail($this->wire('config')->httpHost), $mail->from);
     }
 
     public function testSetSenderNameFallsBackToNoReplyAddressWhenNoCustomSenderIsConfigured(): void
@@ -56,8 +57,37 @@ final class SendsLocalizedMailIntegrationTest extends IntegrationTestCase
         // is installed), so this assertion holds whatever the real site actually has configured -
         // a custom sender name, a per-language override, or nothing at all.
         $expected = $harness->callSetLanguageMailValue(new WireMail(), 'input_sender')
-            ?? 'noreply@' . $this->wire('config')->httpHost;
+            ?? TextHelper::defaultSenderEmail($this->wire('config')->httpHost);
 
         $this->assertSame($expected, $mail->fromName);
+    }
+
+    /**
+     * Regression test for GitHub issue #1: if the matching entry in $config->httpHosts contains a
+     * port, $config->httpHost contains it too, and the sender address used to become invalid
+     * (fe "noreply@example.com:8443").
+     */
+    public function testSenderEmailContainsNoPortIfTheHttpHostHasOne(): void
+    {
+        $config = $this->wire('modules')->getConfig('FrontendLoginRegister');
+        if (($config['input_mailmodule'] ?? 'none') === 'WireMailSmtp') {
+            $this->markTestSkipped(
+                'Module is configured to use WireMailSmtp, whose own "from" address '
+                . 'setSenderEmail() intentionally does not touch.'
+            );
+        }
+
+        $wireConfig = $this->wire('config');
+        $originalHost = $wireConfig->httpHost;
+        $wireConfig->httpHost = 'example.com:8443';
+        try {
+            $harness = new SendsLocalizedMailHarness();
+            $mail = new WireMail();
+            $harness->callSetSenderEmail($mail);
+        } finally {
+            $wireConfig->httpHost = $originalHost;
+        }
+
+        $this->assertSame('noreply@example.com', $mail->from);
     }
 }

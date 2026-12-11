@@ -275,7 +275,7 @@ trait SendsLocalizedMail
     {
         $senderName = $this->setLanguageMailValue($mail, 'input_sender');
         if (is_null($senderName)) {
-            $senderName = 'noreply@' . $this->wire('config')->httpHost;
+            $senderName = TextHelper::defaultSenderEmail($this->wire('config')->httpHost);
         }
         $mail->fromName($senderName);
     }
@@ -295,7 +295,7 @@ trait SendsLocalizedMail
             default:
                 $senderEmail = $this->setLanguageMailValue($mail, 'input_email');
                 if (is_null($senderEmail)) {
-                    $senderEmail = 'noreply@' . $this->wire('config')->httpHost;
+                    $senderEmail = TextHelper::defaultSenderEmail($this->wire('config')->httpHost);
                 }
                 $mail->from($senderEmail);
         }

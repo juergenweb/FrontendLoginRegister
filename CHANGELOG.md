@@ -188,3 +188,10 @@ Two integration tests (createFormField() and the profile image preview for guest
 * **GitHub Actions workflow added**
 
 The test suite now runs on GitHub Actions on every push to main and on every pull request, with PHP 8.2, 8.3, 8.4 and 8.5. Only the unit tests run there - the integration tests need a local ProcessWire installation and are skipped automatically.
+
+## [Unreleased]
+
+* **Fixed: invalid default sender address if $config->httpHosts contains a port ([#1](https://github.com/juergenweb/FrontendLoginRegister/issues/1))**
+
+The default sender address was built as "noreply@" + $config->httpHost. If the matching entry in $config->httpHosts contains a port (fe "example.com:8443"), the result was an invalid address like "noreply@example.com:8443". The port is now removed by the new helper methods TextHelper::hostWithoutPort() and TextHelper::defaultSenderEmail(), which are used for the sender email, the fallback sender name and the notes of the "From name" configuration field. The host in the subject of the 2FA code email no longer contains the port either.
+

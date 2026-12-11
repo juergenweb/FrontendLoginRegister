@@ -60,4 +60,34 @@ class TextHelper
         // remove extra spaces from each array value
         return array_map('trim', explode("\n", (string)$textarea));
     }
+
+    /**
+     * Remove a possible port from an HTTP host
+     * $config->httpHost contains the port (eg. "example.com:8443") if the matching entry in
+     * $config->httpHosts contains one.
+     * @param string $httpHost - the HTTP host, usually $config->httpHost
+     * @return string - the host without port, eg. "example.com"
+     */
+    public static function hostWithoutPort(string $httpHost): string
+    {
+        // parse_url() with a leading "//" treats the value as host[:port] and returns the host only
+        // (also works for IPv6 hosts like "[::1]:8080")
+        $host = parse_url('//' . $httpHost, PHP_URL_HOST);
+        if (!is_string($host) || $host === '') {
+            return $httpHost;
+        }
+        return $host;
+    }
+
+    /**
+     * Create the default "noreply@..." sender address from the given HTTP host
+     * A port is not allowed in the domain part of an email address, so it is removed first -
+     * otherwise an invalid sender address like "noreply@example.com:8443" would be created.
+     * @param string $httpHost - the HTTP host, usually $config->httpHost
+     * @return string - eg. "noreply@example.com"
+     */
+    public static function defaultSenderEmail(string $httpHost): string
+    {
+        return 'noreply@' . self::hostWithoutPort($httpHost);
+    }
 }
