@@ -235,3 +235,15 @@ A missing translation led to an empty page title and name, so the page could not
 
 The language files of the mail texts were included one after another in the same scope, so a text missing in one language file was taken over from the previously imported language. The new helper class MailTextHelper loads each file in an isolated scope.
 
+* **Fixed: __call() of the module replaced the ProcessWire method handling completely**
+
+Calling a method that does not exist on the module silently returned null, and methods added via addHookMethod() did not work. All calls which are not a page class of this module (fe LoginPage()) are now passed on to Wire::__call(), which throws an exception for unknown methods.
+
+* **Fixed: validateFormFields() changed the return value of InputfieldAsmSelect::processInput()**
+
+The hook set the return value to the HookEvent object itself. It no longer touches the return value.
+
+* **Fixed: the previously visited page was overwritten by partially rendered pages**
+
+setPageVisitedSession() is hooked after Page::render, so every page rendered inside a template ($otherPage->render()) overwrote the page which is used for the redirect after login. Only the requested page is stored now - not Ajax requests and not the 404 page - and the session is only written if the value changes. The decision logic lives in the new helper class PageTrackingHelper.
+

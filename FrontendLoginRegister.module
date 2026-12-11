@@ -21,6 +21,7 @@ use FrontendLoginRegister\DomHelper;
 use FrontendLoginRegister\FrontendLoginRegisterPages;
 use FrontendLoginRegister\InstallHelper;
 use FrontendLoginRegister\MailTextHelper;
+use FrontendLoginRegister\PageTrackingHelper;
 use FrontendLoginRegister\ModuleConfigHelper;
 use FrontendLoginRegister\TextHelper;
 use ReflectionException;
@@ -409,18 +410,22 @@ class FrontendLoginRegister extends WireData implements Module, ConfigurableModu
     /**
      * Use magic call method to create methods for rendering all pages on the Frontend
      * Fe $modules->get('FrontendLoginRegister')->LoginPage();
+     * All other calls are passed to Wire::__call(), so methods added via addHookMethod() work and
+     * calling a method that does not exist throws an exception instead of silently returning null
      * @param $name
      * @param $args
-     * @return object|null
-     * @throws WireException
+     * @return mixed - a new page object, or the return value of a hooked method
+     * @throws WireException - if the method does not exist
      */
-    public function __call($name, $args): ?object
+    public function __call($name, $args): mixed
     {
-        if (in_array($name, $this->getAllClasses())) {
+        if (in_array($name, $this->getAllClasses(), true)) {
             $className = $this->className() . '\\' . $name;
             return new $className();
         }
-        return null;
+        // let ProcessWire handle everything else (hooked methods added via addHookMethod(),
+        // and an exception for methods that do not exist)
+        return parent::__call($name, $args);
     }
 
     /**
@@ -704,11 +709,20 @@ class FrontendLoginRegister extends WireData implements Module, ConfigurableModu
     public function setPageVisitedSession(HookEvent $event): void
     {
         $page = $event->object;
-        //template of pages, which should be not tracked if they are visited
-        $notTrackedPages = ['fl_loginpage', 'fl_logoutpage'];
-        // check if page is a frontend page
-        if (($page->rootParent->id != 2) && (!in_array($page->template->name, $notTrackedPages))) {
-            wire('session')->set('prevPage', $page->id);
+        $requestedPage = $this->wire('page');
+        $config = $this->wire('config');
+        $storedPageId = $this->wire('session')->get('prevPage');
+
+        if (PageTrackingHelper::shouldTrack(
+            (int)$page->id,
+            $requestedPage ? (int)$requestedPage->id : 0,
+            (int)$page->rootParent->id,
+            $page->template ? (string)$page->template->name : '',
+            (bool)$config->ajax,
+            (int)$config->http404PageID,
+            $storedPageId !== null ? (int)$storedPageId : null
+        )) {
+            $this->wire('session')->set('prevPage', $page->id);
         }
     }
 
@@ -2188,7 +2202,6 @@ EOT;
                 }
             }
         }
-        $event->return = $event;
     }
 
     /**

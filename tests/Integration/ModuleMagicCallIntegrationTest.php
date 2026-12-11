@@ -8,6 +8,8 @@ require_once __DIR__ . '/bootstrap.php';
 
 use FrontendLoginRegister\LoginPage;
 use FrontendLoginRegister\RegisterPage;
+use ProcessWire\HookEvent;
+use ProcessWire\WireException;
 
 /**
  * Integration coverage for FrontendLoginRegister::__call(), the magic factory method that lets
@@ -39,10 +41,33 @@ final class ModuleMagicCallIntegrationTest extends IntegrationTestCase
         $this->assertInstanceOf(RegisterPage::class, $page);
     }
 
-    public function testReturnsNullForAnUnknownPageName(): void
+    /**
+     * Regression test: __call() used to replace Wire::__call() completely, so calling a method that
+     * does not exist silently returned null instead of throwing an exception.
+     */
+    public function testThrowsAnExceptionForAnUnknownMethod(): void
     {
         $module = $this->wire('modules')->get('FrontendLoginRegister');
 
-        $this->assertNull($module->ThisPageClassDoesNotExist());
+        $this->expectException(WireException::class);
+        $module->ThisPageClassDoesNotExist();
+    }
+
+    /**
+     * Regression test: methods added via addHookMethod() did not work on the module, because
+     * __call() never passed the call on to Wire::__call().
+     */
+    public function testMethodsAddedViaAddHookMethodWork(): void
+    {
+        $module = $this->wire('modules')->get('FrontendLoginRegister');
+        $hookId = $module->addHookMethod('flrIntegrationTestMethod', function (HookEvent $event) {
+            $event->return = 'hooked:' . $event->arguments(0);
+        });
+
+        try {
+            $this->assertSame('hooked:value', $module->flrIntegrationTestMethod('value'));
+        } finally {
+            $module->removeHook($hookId);
+        }
     }
 }

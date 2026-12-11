@@ -102,6 +102,21 @@ final class ModuleConfigIntegrationTest extends IntegrationTestCase
         $this->assertSame([], $field->getErrors());
     }
 
+    /**
+     * Regression test: validateFormFields() set the return value of the hooked
+     * InputfieldAsmSelect::processInput() to the HookEvent object itself.
+     */
+    public function testValidateFormFieldsDoesNotChangeTheReturnValueOfProcessInput(): void
+    {
+        $field = $this->createAsmSelect('input_registration');
+        $event = $this->createEvent($field, ['input_selectlogin' => 'email']);
+        $event->return = $field;
+
+        $this->invokeModuleMethod('validateFormFields', $event);
+
+        $this->assertSame($field, $event->return);
+    }
+
     /*
     |--------------------------------------------------------------------------
     | Bug 2: public account deletion was switched off by a translation import
