@@ -592,3 +592,7 @@ LoginPage::handleFailedLoginAttempt() locked an account only if a session entry 
 * **Fixed: module could not be loaded on sites without Composer ("Class FrontendLoginRegister\InstallHelper not found")**
 
 The constructor included config/templatePages.php, which calls getAllClasses() and therefore InstallHelper, before the class folders (helpers, pages, traits) were registered with the ProcessWire class loader. The test suite did not notice this, because it always uses the Composer autoloader. The folders are registered at the beginning of the constructor now, and getAllClasses() reads the pages folder via __DIR__. The new unit test ModuleClassLoadingTest checks that the constructor registers the folders before it uses any class or includes a config file, and that every class file can be found by the ProcessWire class loader.
+
+* **Fixed: missing German translations**
+
+24 texts of the module (fe "Superuser accounts cannot be deleted on the frontend...", the activation page buttons, the profile page notice about a changed e-mail address and the uninstall message) had no German translation in languages/de.csv and were shown in English. The new unit test ModuleTranslationsTest checks every translatable text of the module, the pages, traits, helpers and config files against languages/de.csv, so a new text without translation is noticed by the test suite.

@@ -433,6 +433,15 @@
         },
         "d2e4ec678579cc363328190cd88b86e1": {
             "text": "Der \u00f6ffentliche Status der Seite zum L\u00f6schen des Benutzerkontos wurde wieder entfernt."
+        },
+        "1c90cbbc95a646b5a771866bc0255bbe": {
+            "text": "H\u00e4ngt von Ihren Einstellungen ab: Kann entweder das Passwort oder die Zugangsdaten (Passwort und\/oder Benutzername) sein."
+        },
+        "3fc86a9b353e41dc53a256e29d495319": {
+            "text": "H\u00e4ngt von Ihren Einstellungen ab: Kann entweder das Passwort oder die Zugangsdaten sein (Kurzform ohne die Erkl\u00e4rung in Klammern)."
+        },
+        "324ef5714dc31a9b718f8922cf477dd8": {
+            "text": "Die Zeit, wie lange der L\u00f6schungslink g\u00fcltig ist, inklusive der Einheit (z.B. 5 Minuten)"
         }
     }
 }

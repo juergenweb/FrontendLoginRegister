@@ -37,6 +37,9 @@
         },
         "c0b573f315326f74c6dd9e211f1c5973": {
             "text": "Leider wurde kein Benutzer mit diesem Code gefunden."
+        },
+        "296db91c882b6aebcf489d262fede369": {
+            "text": "Ihr Konto-l\u00f6schen-Link ist abgelaufen. Dieser war nur %1$s g\u00fcltig. Sie m\u00fcssen daher einen neuen %2$s beantragen."
         }
     }
 }
