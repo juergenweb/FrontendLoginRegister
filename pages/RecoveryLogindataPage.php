@@ -15,6 +15,7 @@ namespace FrontendLoginRegister;
 
 use Exception;
 use FrontendForms\Button as Button;
+use FrontendForms\Link;
 use FrontendForms\Password as Password;
 use FrontendForms\PasswordConfirmation as PasswordConfirmation;
 use FrontendForms\Username as Username;
@@ -23,6 +24,13 @@ use ProcessWire\WirePermissionException;
 
 class RecoveryLogindataPage extends FrontendLoginRegisterPages
 {
+    /**
+     * Number of seconds a recovery link is valid
+     */
+    public const RECOVERY_LINK_LIFETIME = 3600;
+
+    protected bool $recoveryAllowed = false; // true only if the form has been built for a valid code
+
     /**
      * Every form must have an ID, so let's add it via the constructor
      * @param string $id
@@ -40,8 +48,37 @@ class RecoveryLogindataPage extends FrontendLoginRegisterPages
         // check if recovery get parameter exists
         $this->checkForQueryString('recoverylogindatacode');
 
+        $this->initRecoveryForm();
+    }
+
+    /**
+     * Check the recovery code and build the form for the new login data
+     *
+     * The form is only built if a user with this code exists and the code has not expired. In
+     * every other case $recoveryAllowed stays false, and render() must not process a submission -
+     * otherwise a submitted form would save the new password (and username) on the current
+     * visitor, which is the guest user.
+     * @return void
+     * @throws WireException
+     * @throws WirePermissionException
+     * @throws Exception
+     */
+    protected function initRecoveryForm(): void
+    {
+        $this->recoveryAllowed = false;
+
         // check if user with this recovery code exists in the database - sets the user property
-        $this->checkForUser('recoverylogindatacode');
+        if (!$this->checkForUser('recoverylogindatacode')) {
+            return;
+        }
+
+        // the recovery link is only valid for a limited time
+        if ($this->recoveryLinkExpired()) {
+            $this->clearRecoveryCode();
+            $this->setAlert('alert_dangerClass', $this->recoveryLinkExpiredText());
+            $this->showForm = false;
+            return;
+        }
 
         // default settings
         $this->setMaxAttempts(5);
@@ -88,6 +125,48 @@ class RecoveryLogindataPage extends FrontendLoginRegisterPages
         }
         $button->setAttribute('value', $buttonText);
         $this->add($button);
+
+        $this->recoveryAllowed = true;
+    }
+
+    /**
+     * Check if the recovery link of the found user has expired
+     * @return bool
+     */
+    protected function recoveryLinkExpired(): bool
+    {
+        $created = (int)$this->user->getUnformatted('fl_recoverylogindatadatetime');
+        return (time() - $created) > self::RECOVERY_LINK_LIFETIME;
+    }
+
+    /**
+     * Remove the recovery code and its timestamp from the found user
+     * @return bool - true if the user has been saved
+     */
+    protected function clearRecoveryCode(): bool
+    {
+        $this->user->setOutputFormatting(false);
+        $this->user->fl_recoverylogindata = '';
+        $this->user->fl_recoverylogindatadatetime = '';
+        $saved = (bool)$this->user->save();
+        $this->user->setOutputFormatting();
+        return $saved;
+    }
+
+    /**
+     * The text shown if the recovery link has expired
+     * @return string
+     * @throws WireException
+     */
+    protected function recoveryLinkExpiredText(): string
+    {
+        $link = new Link('forgot-logindata');
+        $link->setPageLink($this->wire('pages')->get('template=fl_forgotlogindatapage'));
+        $link->setLinkText($this->_('Request a new link'));
+        return sprintf(
+            $this->_('Sorry, but this link has expired. It was only valid for one hour. %s'),
+            $link->render()
+        );
     }
 
     /**
@@ -113,7 +192,14 @@ class RecoveryLogindataPage extends FrontendLoginRegisterPages
         if (!$this->getSubmitWithAjax()) {
             $content .= $this->prependBody();
         }
-        if ($this->isValid()) {
+        // no form has been built (unknown or expired code): never process a submission and output
+        // the alert directly - Form::render() only outputs the alert box if the form contains a button
+        if (!$this->recoveryAllowed) {
+            return $content . $this->getAlert()->render();
+        }
+
+        // defense in depth: never save new login data on the guest user
+        if ($this->isValid() && $this->user->id && !$this->user->isGuest()) {
             // grab the user and store the new password
             $this->user->setOutputFormatting(false);
             $this->user->fl_recoverylogindata = ''; // delete the recovery code

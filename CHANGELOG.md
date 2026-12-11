@@ -310,3 +310,25 @@ If saving failed, the user got a link which did not work. The code is now stored
 * **Fixed: language not restored if sending the deletion link mail threw an exception**
 
 The language of the visitor is temporarily switched to the stored language of the user for the mail. It is now restored in a finally block.
+
+* **Security: password recovery links never expired**
+
+The time of the recovery request was stored, but never checked, so a link from an old mail worked forever. Recovery links are now valid for one hour (RecoveryLogindataPage::RECOVERY_LINK_LIFETIME). An expired code is removed and the visitor gets a link to request a new one.
+
+* **Security: password recovery page processed submissions with an invalid code**
+
+With an unknown or expired code the form was only hidden, but a submitted form was still processed - and the new password (and in username mode the new username) was saved on the current visitor, which is the guest user. The form is now only built and processed for a valid code, and new login data are never saved on the guest user.
+
+* **Security: "forgot login data" page revealed registered email addresses**
+
+For a not activated account the page showed a different message than for unknown addresses, and problems with sending the mail or saving the user were only shown for registered addresses. The visitor now always gets the same neutral message; problems are written to the "login-data-recovery" log.
+
+* **Security: unlimited recovery mails**
+
+Anybody could trigger any number of recovery mails to a registered address, and every request invalidated the link of the previous mail. Only one recovery (or activation reminder) mail per account is sent within 5 minutes now (ForgotLogindataPage::MAIL_COOLDOWN, stored in WireCache, so a new session does not reset it).
+
+* **Fixed: recovery link was sent before the recovery code was stored**
+
+The code is now stored first and removed again if the mail cannot be sent. The language of the visitor is restored in a finally block, also if sending the mail throws an exception.
+
+* **Removed unused properties $fl_recoverylogindata and $fl_recoverylogindatadatetime from ForgotLogindataPage**

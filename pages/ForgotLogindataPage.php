@@ -18,19 +18,17 @@ namespace FrontendLoginRegister;
 use Exception;
 use FrontendForms\Button as Button;
 use FrontendForms\Email as Email;
+use ProcessWire\User;
 use ProcessWire\WireException;
+use ProcessWire\WireLog;
 use ProcessWire\WirePermissionException;
 
 class ForgotLogindataPage extends FrontendLoginRegisterPages
 {
-    // NOTE: $fl_recoverylogindata and $fl_recoverylogindatadatetime below are never read or
-    // written anywhere in this class - the actual recovery code/timestamp fields live on the
-    // User page object ($user->fl_recoverylogindata / $user->fl_recoverylogindatadatetime, set
-    // in render() below), not on these class properties. Left untouched here since removing
-    // them is a separate, behavior-neutral cleanup decision - candidates for removal in a
-    // follow-up.
-    protected string $fl_recoverylogindata = '';
-    protected int|string $fl_recoverylogindatadatetime = '';
+    /**
+     * Number of seconds after a recovery or reminder mail, in which no further mail is sent to the same account
+     */
+    public const MAIL_COOLDOWN = 300;
 
     /**
      * Every form must have an ID, so let's add it via the constructor
@@ -96,89 +94,16 @@ class ForgotLogindataPage extends FrontendLoginRegisterPages
         }
 
         if ($this->isValid()) {
-            // create the recovery code
-            $recoveryCode = $this->createQueryCode();
-
             // get the user by email
             $user = $this->wire('users')->get(
                 'email=' . $this->wire('sanitizer')->selectorValue($this->getValue('email'))
             ); // get the user object
 
-            // send only an email if the email address is stored in the database
+            // send only an email if the email address is stored in the database - the visitor always
+            // sees the same neutral success message, so this page does not reveal whether an email
+            // address is registered or not
             if ($user->id != 0) {
-                if ($this->wire('modules')->isInstalled('LanguageSupport')) {
-                    // get the ID of the user language as stored inside the db
-                    $this->stored_user_lang = $this->getSavedUserLanguage($user);
-
-                    // Change the language on $this->user, NOT on $user (the account the mail is being
-                    // sent to). This looks backwards, but $this->user is the actual current-visitor
-                    // User object (see Form::initUserAndLanguage(): $this->user = $this->wire('user')),
-                    // and ProcessWire's _() translation calls used further down (subject, title)
-                    // resolve against wire('user')->language - not against an arbitrary other User
-                    // object like $user. Switching $user's language instead would silently leave those
-                    // strings untranslated in the recipient's language, and - worse - would get
-                    // persisted to the wrong value when $user->save() runs further down, since it is
-                    // reset to the site language afterward.
-                    $this->user->setLanguage($this->stored_user_lang);
-                }
-
-                // add placeholders !!important!!
-                $this->createGeneralPlaceholders();
-
-                // check if the account was activated or not
-                if ($user->fl_activation) {
-                    // user has not activated his account till now - let's send a reminder email to activate the account
-
-                    // send the email with the stored user language
-                    $reminder_mail_sent = $this->sendReminderMail($user);
-
-                    if ($reminder_mail_sent) {
-                        // overwrite alert message
-                        $this->setAlert('alert_warningClass', $this->_('It seems that you have already registered for an account,  but your account is still pending approval. To activate your account, please follow the instructions inside the mail that have been sent to you. After that you can create your new login data.'));
-                    }
-                } else {
-                    // email the user in his stored user language, which contains a link to set new login data
-                    if ($this->loginregisterConfig['input_selectlogin'] == 'username') {
-                        $requestText = $this->_('the login data (password and/or username)');
-                        $resetText = $this->_('the login data');
-                    } else {
-                        $requestText = $this->_('the password');
-                        $resetText = $this->_('the password');
-                    }
-
-                    $mail_sent = $this->sendLocalizedMail(
-                        $user,
-                        'input_passwordforgottentext',
-                        [
-                            'logindata' => $requestText,
-                            'resettext' => $resetText,
-                            'recoverPasswordlink' => $this->createCodeLink('fl_recoverylogindatapage', $recoveryCode),
-                        ],
-                        sprintf($this->_('Action required to reset your %s'), $resetText),
-                        sprintf($this->_('Create a new %s'), $requestText)
-                    );
-
-                    if ($this->wire('modules')->isInstalled('LanguageSupport')) {
-                        // set the language on $this->user (see the comment above) back to the site language
-                        $this->user->setLanguage($this->site_language_id);
-                    }
-
-                    // save user data only if mail was sent successfully
-                    if ($mail_sent) {
-                        // grab the user and store the random string inside the recovery code input
-                        $user->of(false);
-                        $user->fl_recoverylogindata = $recoveryCode; // save the code in the db
-                        $user->fl_recoverylogindatadatetime = time(); // save the datetime string in the db
-                        if (!$user->save()) {
-                            // there was a problem saving the user
-                            $this->savingUserProblemAlert();
-                        }
-                        $user->of(true);
-                    } else {
-                        // output an error message that the mail could not be sent
-                        $this->generateEmailSentErrorAlert();
-                    }
-                }
+                $this->processRecoveryRequest($user);
             }
         } else {
             if ($this->getSubmitWithAjax()) {
@@ -187,5 +112,158 @@ class ForgotLogindataPage extends FrontendLoginRegisterPages
         }
         // render the form on the frontend
         return $content . parent::render();
+    }
+
+    /**
+     * Send the recovery mail (or the activation reminder for a not activated account) to the user
+     * Nothing is shown to the visitor here - problems are written to the log only, so the answer of
+     * the page is the same for registered and not registered email addresses.
+     * @param User $user
+     * @return bool - true if a mail has been sent
+     * @throws WireException
+     * @throws WirePermissionException
+     * @throws \DOMException
+     */
+    protected function processRecoveryRequest(User $user): bool
+    {
+        // only one mail per account within MAIL_COOLDOWN - otherwise anybody could flood the mailbox
+        // of a registered user, and every request would invalidate the link of the previous mail
+        if ($this->recoveryMailCooldownActive($user)) {
+            return false;
+        }
+        $this->startRecoveryMailCooldown($user);
+
+        // check if the account was activated or not
+        if ($user->fl_activation) {
+            // user has not activated his account till now - send a reminder email to activate the account
+            // (sendReminderMail() switches to the stored user language and back on its own)
+            $sent = $this->sendReminderMail($user);
+            if (!$sent) {
+                $this->logRecoveryProblem('Could not send the activation reminder to user ID ' . $user->id);
+            }
+            return $sent;
+        }
+
+        // store the recovery code first: if the mail was sent before and saving failed, the user
+        // would get a link which does not work
+        $recoveryCode = $this->createQueryCode();
+        if (!$this->storeRecoveryCode($user, $recoveryCode, time())) {
+            $this->logRecoveryProblem('Could not store the recovery code for user ID ' . $user->id);
+            return false;
+        }
+
+        if ($this->wire('modules')->isInstalled('LanguageSupport')) {
+            // get the ID of the user language as stored inside the db
+            $this->stored_user_lang = $this->getSavedUserLanguage($user);
+
+            // Change the language on $this->user, NOT on $user (the account the mail is being
+            // sent to). This looks backwards, but $this->user is the actual current-visitor
+            // User object (see Form::initUserAndLanguage(): $this->user = $this->wire('user')),
+            // and ProcessWire's _() translation calls used further down (subject, title)
+            // resolve against wire('user')->language - not against an arbitrary other User
+            // object like $user.
+            $this->user->setLanguage($this->stored_user_lang);
+        }
+
+        try {
+            // add placeholders !!important!!
+            $this->createGeneralPlaceholders();
+
+            // email the user in his stored user language, which contains a link to set new login data
+            if ($this->loginregisterConfig['input_selectlogin'] == 'username') {
+                $requestText = $this->_('the login data (password and/or username)');
+                $resetText = $this->_('the login data');
+            } else {
+                $requestText = $this->_('the password');
+                $resetText = $this->_('the password');
+            }
+
+            $mail_sent = $this->sendLocalizedMail(
+                $user,
+                'input_passwordforgottentext',
+                [
+                    'logindata' => $requestText,
+                    'resettext' => $resetText,
+                    'recoverPasswordlink' => $this->createCodeLink('fl_recoverylogindatapage', $recoveryCode),
+                ],
+                sprintf($this->_('Action required to reset your %s'), $resetText),
+                sprintf($this->_('Create a new %s'), $requestText)
+            );
+        } finally {
+            // set the language on $this->user (see the comment above) back to the site language -
+            // also if sending the mail threw an exception
+            if ($this->wire('modules')->isInstalled('LanguageSupport')) {
+                $this->user->setLanguage($this->site_language_id);
+            }
+        }
+
+        if (!$mail_sent) {
+            // the link has not been sent - remove the stored code again
+            $this->storeRecoveryCode($user, '', '');
+            $this->logRecoveryProblem('Could not send the recovery mail to user ID ' . $user->id);
+            return false;
+        }
+        return true;
+    }
+
+    /**
+     * Store the recovery code and its timestamp on the user
+     * @param User $user
+     * @param string $code
+     * @param int|string $timestamp
+     * @return bool - true if the user has been saved
+     */
+    protected function storeRecoveryCode(User $user, string $code, int|string $timestamp): bool
+    {
+        $user->of(false);
+        $user->fl_recoverylogindata = $code; // save the code in the db
+        $user->fl_recoverylogindatadatetime = $timestamp; // save the datetime string in the db
+        $saved = (bool)$user->save();
+        $user->of(true);
+        return $saved;
+    }
+
+    /**
+     * Check if a recovery/reminder mail has been sent to this account within MAIL_COOLDOWN
+     * Stored per account in the database (WireCache), so a new session does not reset it
+     * @param User $user
+     * @return bool
+     * @throws WireException
+     */
+    protected function recoveryMailCooldownActive(User $user): bool
+    {
+        return $this->wire('cache')->get(self::recoveryMailCooldownCacheName($user)) !== null;
+    }
+
+    /**
+     * Start the cooldown for recovery/reminder mails of this account
+     * @param User $user
+     * @return void
+     * @throws WireException
+     */
+    protected function startRecoveryMailCooldown(User $user): void
+    {
+        $this->wire('cache')->save(self::recoveryMailCooldownCacheName($user), time(), self::MAIL_COOLDOWN);
+    }
+
+    /**
+     * Name of the cache entry holding the mail cooldown of an account
+     * @param User $user
+     * @return string
+     */
+    public static function recoveryMailCooldownCacheName(User $user): string
+    {
+        return 'flr-recovery-mail-cooldown-' . $user->id;
+    }
+
+    /**
+     * Write a problem of the recovery process to the log instead of showing it to the visitor
+     * @param string $message
+     * @return void
+     */
+    protected function logRecoveryProblem(string $message): void
+    {
+        $log = new WireLog();
+        $log->save('login-data-recovery', $message);
     }
 }
