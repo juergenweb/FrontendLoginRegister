@@ -128,4 +128,22 @@ final class TextHelperTest extends TestCase
     {
         $this->assertSame($expected, TextHelper::isInternalUrl($url, $httpHost));
     }
+
+    public function testHashCodeReturnsTheSha256HashOfTheCode(): void
+    {
+        $this->assertSame(hash('sha256', 'abc123'), TextHelper::hashCode('abc123'));
+        $this->assertNotSame('abc123', TextHelper::hashCode('abc123'));
+    }
+
+    public function testHashCodeIgnoresSurroundingWhitespace(): void
+    {
+        $this->assertSame(TextHelper::hashCode('abc123'), TextHelper::hashCode(" abc123\n"));
+    }
+
+    public function testHashCodeOfAnEmptyCodeIsEmpty(): void
+    {
+        // an empty code must never match the empty field of users without a code
+        $this->assertSame('', TextHelper::hashCode(''));
+        $this->assertSame('', TextHelper::hashCode('   '));
+    }
 }

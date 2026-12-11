@@ -8,6 +8,7 @@ use FrontendLoginRegister\FrontendLoginRegisterPages;
 use FrontendLoginRegister\RecoveryLogindataPage;
 
 require_once __DIR__ . '/bootstrap.php';
+require_once __DIR__ . '/ValidatesFieldRules.php';
 
 // Without a configured ProcessWire installation the parent classes of this harness do not exist,
 // so stop here - the tests using it are skipped by IntegrationTestCase anyway.
@@ -21,23 +22,57 @@ if (FLR_INTEGRATION_PW_ROOT === null) {
  * The real constructor reads the code from the query string and redirects away (exiting the
  * process) if none is present. This harness skips it, calls the base class constructor directly
  * and then runs the same initRecoveryForm() step, with the code passed in by the test.
- * isValid() can be forced to true to simulate a submission that passed all FrontendForms checks.
+ * isValid() can be forced to true to simulate a submission that passed all FrontendForms checks,
+ * submitted values can be simulated, and the login type (username or email) can be set.
  */
 class RecoveryLogindataPageHarness extends RecoveryLogindataPage
 {
+    use ValidatesFieldRules;
+
     private bool $simulateSubmission = false;
 
-    public function __construct(string $code)
+    /** @var string[] - the headers sent by the page */
+    public array $sentHeaders = [];
+
+    /** @var array<string, string> - simulated values by field name without the form id */
+    private array $simulatedValues = [];
+
+    public function __construct(string $code, ?string $loginType = null)
     {
         FrontendLoginRegisterPages::__construct('recoverylogindata-form');
+        if ($loginType !== null) {
+            $this->loginregisterConfig['input_selectlogin'] = $loginType;
+        }
         $this->queryString = $code;
         $this->initRecoveryForm();
     }
 
-    public function simulateSubmission(bool $submitted = true): self
+    public function simulateSubmission(bool $submitted = true, array $values = []): self
     {
         $this->simulateSubmission = $submitted;
+        $this->simulatedValues = $values;
         return $this;
+    }
+
+    protected function submittedUsername(): ?string
+    {
+        return $this->simulatedValues['username'] ?? null;
+    }
+
+    public function getValue(string $name): string|array|null
+    {
+        $name = str_replace($this->getID() . '-', '', $name);
+        return $this->simulatedValues[$name] ?? null;
+    }
+
+    protected function sendHeader(string $header): void
+    {
+        $this->sentHeaders[] = $header;
+    }
+
+    public function callAllowOwnUsername(): void
+    {
+        $this->allowOwnUsername();
     }
 
     public function isValid(): bool

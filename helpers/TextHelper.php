@@ -128,4 +128,16 @@ class TextHelper
         $host = strtolower($parts['host']) . (isset($parts['port']) ? ':' . $parts['port'] : '');
         return $host === strtolower(trim($httpHost));
     }
+
+    /**
+     * Hash a code which is sent by mail (fe the recovery code), so only the hash is stored in the
+     * database - a leaked database (backup, SQL injection) does not reveal working links
+     * @param string $code
+     * @return string - empty if the code is empty
+     */
+    public static function hashCode(string $code): string
+    {
+        $code = trim($code);
+        return ($code === '') ? '' : hash('sha256', $code);
+    }
 }

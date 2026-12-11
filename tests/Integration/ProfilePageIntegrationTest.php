@@ -9,6 +9,7 @@ require_once __DIR__ . '/ProfilePageHarness.php';
 
 use ProcessWire\HookEvent;
 use ProcessWire\User;
+use ProcessWire\WireException;
 use function ProcessWire\wire;
 
 /**
@@ -198,18 +199,22 @@ final class ProfilePageIntegrationTest extends IntegrationTestCase
 
     public function testAFailingSaveShowsAnErrorInsteadOfAnException(): void
     {
-        $other = $this->createTestUser();
         $user = $this->loginTestUser();
         $page = new ProfilePageHarness();
-        $this->skipWithoutField($page, 'username');
+        // a duplicate username cannot be used for this: ProcessWire keeps the old name and saves
+        // the rest of the user in this case
+        $userId = $user->id;
+        $this->hookIds[] = wire()->addHookBefore('Pages::save', function (HookEvent $event) use ($userId) {
+            $saved = $event->arguments(0);
+            if ($saved && (int)$saved->id === $userId) {
+                throw new WireException('flr test: save failure');
+            }
+        });
 
-        // the validation is skipped here, so saving fails because the name is already in use
-        $page->simulateSubmission(['username' => $other->name]);
+        $page->simulateSubmission([]);
         $page->render();
 
         $this->assertSame([], $page->redirects);
-        $this->wire('pages')->uncache($user);
-        $this->assertSame($user->name, $this->wire('users')->get($user->id)->name);
     }
 
     public function testChangingTheEmailAddressSendsAnInfoMailToTheOldAddress(): void

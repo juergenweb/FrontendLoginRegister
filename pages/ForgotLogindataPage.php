@@ -146,8 +146,9 @@ class ForgotLogindataPage extends FrontendLoginRegisterPages
 
         // store the recovery code first: if the mail was sent before and saving failed, the user
         // would get a link which does not work
+        // only the hash of the code is stored - the link in the mail contains the code itself
         $recoveryCode = $this->createQueryCode();
-        if (!$this->storeRecoveryCode($user, $recoveryCode, time())) {
+        if (!$this->storeRecoveryCode($user, TextHelper::hashCode($recoveryCode), time())) {
             $this->logRecoveryProblem('Could not store the recovery code for user ID ' . $user->id);
             return false;
         }

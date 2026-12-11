@@ -144,13 +144,29 @@ trait CreatesVerificationLinks
     {
         $fieldName = str_replace('code', '', $querystringParameterName); // remove the string "code" from the string
 
+        $code = $this->storedCodeValue($this->queryString);
+        if ($code === '') {
+            return false;
+        }
         $user = $this->wire('users')->get(
-            'fl_' . $fieldName . '=' . $this->wire('sanitizer')->selectorValue($this->queryString)
+            'fl_' . $fieldName . '=' . $this->wire('sanitizer')->selectorValue($code)
         );
         if ($user->id != 0) {
             $this->user = $user; // set the user object to the property user
             return true;
         }
         return false;
+    }
+
+    /**
+     * Get the value of a code from the query string as it is stored in the database
+     * The code is stored as it is by default - pages which store only a hash of the code
+     * (fe the login data recovery) override this method.
+     * @param string $code
+     * @return string
+     */
+    protected function storedCodeValue(string $code): string
+    {
+        return $code;
     }
 }

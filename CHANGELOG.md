@@ -385,10 +385,26 @@ The field "Old password" of the profile form was only required together with a f
 
 Anyone with access to a logged-in session could change the e-mail address to their own and request new login data afterward. Changing the e-mail address or the username now needs the current password. If the profile form contains no password fields, a field "Current password" is added for this purpose. After the e-mail address has been changed, an info mail is sent to the old e-mail address, so the owner of the account notices it (all texts are translatable). A failing info mail is written to the log "profile" and does not stop the saving process.
 
-* **Fixed: username of another user on the profile page caused an exception**
+* **Fixed: username of another user on the profile page was silently ignored**
 
-The username field had no check, whether the username is already in use, so saving the user failed with an exception. The username field now validates that the username is not in use by another user (this applies to the registration form too). Saving the profile is wrapped in a try/catch block - a failing save shows the error message and is written to the log "profile".
+The username field had no check, whether the username is already in use. ProcessWire keeps the old name in this case and saves the rest of the user, so the visitor got the success message, but the username had not been changed. The username field now validates that the username is not in use by another user (this applies to the registration form too). Saving the profile is wrapped in a try/catch block - a failing save shows the error message and is written to the log "profile".
 
 * **Fixed: new profile image with the same file name as the old one disappeared**
 
 The old images were removed and the new image file was copied to the files folder of the user in one step. ProcessWire deletes the files of removed images when the user is saved, so it deleted the new image too, if it had the same file name. The removal of the old images is now saved first, and the new image is added afterward. The registration and the profile page use the same code for this now.
+
+* **Fixed: username field on the login data recovery page was required and had no uniqueness check**
+
+The text above the username field says that the field can stay empty if only the password should be changed, but the field was required. Besides, it did not check whether the username is in use by another user - ProcessWire kept the old name in this case without any message. The field is optional now, rejects usernames of other users and accepts the own current username. Saving the new login data is wrapped in a try/catch block - a failing save shows the error message, is written to the log "login-data-recovery" and the recovery link keeps working.
+
+* **Fixed: account stayed locked after the login data have been recovered**
+
+An account locked after too many failed logins stayed locked with the new password too. The recovery link is sent to the e-mail address of the account, so the visitor is the owner of the account: the lock code and the failed logins counter are removed after the new login data have been saved.
+
+* **Security: recovery code stored in plain text**
+
+Anyone able to read the database (fe a backup) could use every open recovery link. Only the SHA-256 hash of the recovery code is stored now, the link in the mail contains the code itself. Recovery links sent before this update do not work anymore and have to be requested again. Looking up a user by an empty code is refused for all code links now.
+
+* **Security: recovery code could be sent to other websites as referer**
+
+The recovery code is part of the URL of the recovery page. The page now sends the header "Referrer-Policy: no-referrer", so browsers do not send this URL to other websites (fe when loading external fonts or following an external link).

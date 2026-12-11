@@ -20,6 +20,7 @@ use FrontendForms\Password as Password;
 use FrontendForms\PasswordConfirmation as PasswordConfirmation;
 use FrontendForms\Username as Username;
 use ProcessWire\WireException;
+use ProcessWire\WireLog;
 use ProcessWire\WirePermissionException;
 
 class RecoveryLogindataPage extends FrontendLoginRegisterPages
@@ -67,6 +68,9 @@ class RecoveryLogindataPage extends FrontendLoginRegisterPages
     {
         $this->recoveryAllowed = false;
 
+        // the code is part of the URL: never send it to other websites via the referer
+        $this->sendHeader('Referrer-Policy: no-referrer');
+
         // check if user with this recovery code exists in the database - sets the user property
         if (!$this->checkForUser('recoverylogindatacode')) {
             return;
@@ -94,8 +98,12 @@ class RecoveryLogindataPage extends FrontendLoginRegisterPages
             // username (show only if username and password are selected as login data)
             $usernameText = '<p>' . $this->_('If you have forgotten your username too, you can enter a new one here. Otherwise, let this field empty and fill out only the password fields.') . '</p>';
             // sanitizers added: pageName, text
-            // validation rules added: required, usernamesyntax, uniqueusername
+            // validation rules added: usernamesyntax, uniqueusername
             $username = new Username('username');
+            // optional: the field stays empty if only the password should be changed
+            $username->removeRule('required');
+            // a username of another user would make saving the user fail with an exception
+            $username->setRule('uniqueUsername');
             $username->getFieldWrapper()->prepend($usernameText);
             $this->add($username);
         } else {
@@ -127,6 +135,50 @@ class RecoveryLogindataPage extends FrontendLoginRegisterPages
         $this->add($button);
 
         $this->recoveryAllowed = true;
+    }
+
+    /**
+     * Send an HTTP header (extracted to be replaceable in tests)
+     * @param string $header
+     * @return void
+     */
+    protected function sendHeader(string $header): void
+    {
+        if (!headers_sent()) {
+            header($header);
+        }
+    }
+
+    /**
+     * Only the hash of the recovery code is stored in the database
+     * @param string $code
+     * @return string
+     */
+    protected function storedCodeValue(string $code): string
+    {
+        return TextHelper::hashCode($code);
+    }
+
+    /**
+     * Unlock the account after the login data have been recovered
+     * The recovery link has been sent to the e-mail address of the account, so the visitor is the
+     * owner of the account - an account locked after too many failed logins would otherwise stay
+     * locked with the new password too. Called before the user is saved.
+     * @return void
+     */
+    protected function unlockRecoveredAccount(): void
+    {
+        $this->user->fl_unlockaccount = ''; // remove the lock code
+    }
+
+    /**
+     * Reset the failed logins counter of the account after the login data have been saved
+     * @return void
+     * @throws WireException
+     */
+    protected function resetFailedLoginsOfRecoveredAccount(): void
+    {
+        $this->wire('cache')->delete(LoginPage::failedLoginsCacheName($this->user));
     }
 
     /**
@@ -170,6 +222,51 @@ class RecoveryLogindataPage extends FrontendLoginRegisterPages
     }
 
     /**
+     * Get the submitted (raw) username
+     * @return string|null - null if no username was submitted
+     * @throws WireException
+     */
+    protected function submittedUsername(): ?string
+    {
+        $value = $this->wire('input')->post($this->getID() . '-username');
+        return is_string($value) ? $value : null;
+    }
+
+    /**
+     * Allow the user to enter the own current username
+     * The visitor is not logged in, so the uniqueUsername rule would reject the own username as
+     * already in use. Must run before isValid().
+     * @return void
+     * @throws WireException
+     */
+    protected function allowOwnUsername(): void
+    {
+        $username = $this->getFormelementByName('username');
+        $submitted = $this->submittedUsername();
+        if (!$username || $submitted === null) {
+            return;
+        }
+        if ($this->wire('sanitizer')->pageName(trim($submitted)) === $this->user->name) {
+            $username->removeRule('uniqueUsername');
+        }
+    }
+
+    /**
+     * Save the user and write a log entry if it fails (fe username in use)
+     * @return bool
+     */
+    protected function saveUser(): bool
+    {
+        try {
+            return (bool)$this->user->save();
+        } catch (Exception $e) {
+            $log = new WireLog();
+            $log->save('login-data-recovery', 'Saving the new login data of user ' . $this->user->id . ' failed: ' . $e->getMessage());
+            return false;
+        }
+    }
+
+    /**
      * Return the rendered form markup
      * @return string
      * @throws WireException
@@ -198,6 +295,8 @@ class RecoveryLogindataPage extends FrontendLoginRegisterPages
             return $content . $this->getAlert()->render();
         }
 
+        $this->allowOwnUsername();
+
         // defense in depth: never save new login data on the guest user
         if ($this->isValid() && $this->user->id && !$this->user->isGuest()) {
             // grab the user and store the new password
@@ -209,7 +308,10 @@ class RecoveryLogindataPage extends FrontendLoginRegisterPages
                 $this->user->name = $this->getValue('username');
             }
             $this->user->pass = $this->getValue('password');
-            if (!$this->user->save()) {
+            $this->unlockRecoveredAccount();
+            if ($this->saveUser()) {
+                $this->resetFailedLoginsOfRecoveredAccount();
+            } else {
                 // the form's success message (see setSuccessMsg() in the constructor) is displayed
                 // regardless of whether the save below actually succeeds, so warn the visitor
                 // explicitly if it did not

@@ -9,9 +9,12 @@ require_once __DIR__ . '/ForgotLogindataPageHarness.php';
 require_once __DIR__ . '/RecoveryLogindataPageHarness.php';
 
 use FrontendLoginRegister\ForgotLogindataPage;
+use FrontendLoginRegister\LoginPage;
 use FrontendLoginRegister\RecoveryLogindataPage;
+use FrontendLoginRegister\TextHelper;
 use ProcessWire\HookEvent;
 use ProcessWire\User;
+use ProcessWire\WireException;
 use RuntimeException;
 
 use function ProcessWire\wire;
@@ -31,6 +34,11 @@ use function ProcessWire\wire;
  * - The recovery link expires after RECOVERY_LINK_LIFETIME.
  * - With an unknown or expired code no form is built and a submission is never processed -
  *   before, the new login data were saved on the guest user.
+ * - Only the hash of the recovery code is stored in the database.
+ * - The username field is optional, rejects usernames of other users and accepts the own one;
+ *   a failing save shows an error instead of an exception.
+ * - A locked account is unlocked and its failed logins counter is reset after the recovery.
+ * - The page tells the browser not to send its URL (containing the code) as referer.
  */
 final class LoginDataRecoveryIntegrationTest extends IntegrationTestCase
 {
@@ -54,6 +62,7 @@ final class LoginDataRecoveryIntegrationTest extends IntegrationTestCase
         $this->hookIds = [];
         foreach ($this->createdUsers as $user) {
             $this->wire('cache')->delete(ForgotLogindataPage::recoveryMailCooldownCacheName($user));
+            $this->wire('cache')->delete(LoginPage::failedLoginsCacheName($user));
             $this->wire('pages')->uncache($user);
             $fresh = $this->wire('users')->get($user->id);
             if ($fresh->id) {
@@ -167,7 +176,7 @@ final class LoginDataRecoveryIntegrationTest extends IntegrationTestCase
     public function testValidRecoveryCodeBuildsTheForm(): void
     {
         $code = $this->newCode();
-        $this->createUser(['fl_recoverylogindata' => $code, 'fl_recoverylogindatadatetime' => time()]);
+        $this->createRecoveryUser($code);
 
         $page = new RecoveryLogindataPageHarness($code);
 
@@ -179,7 +188,7 @@ final class LoginDataRecoveryIntegrationTest extends IntegrationTestCase
     {
         $code = $this->newCode();
         $user = $this->createUser([
-            'fl_recoverylogindata' => $code,
+            'fl_recoverylogindata' => TextHelper::hashCode($code),
             'fl_recoverylogindatadatetime' => time() - RecoveryLogindataPage::RECOVERY_LINK_LIFETIME - 60,
         ]);
 
@@ -195,7 +204,7 @@ final class LoginDataRecoveryIntegrationTest extends IntegrationTestCase
     public function testRecoveryCodeWithoutTimestampIsTreatedAsExpired(): void
     {
         $code = $this->newCode();
-        $this->createUser(['fl_recoverylogindata' => $code]);
+        $this->createUser(['fl_recoverylogindata' => TextHelper::hashCode($code)]);
 
         $this->assertFalse((new RecoveryLogindataPageHarness($code))->isRecoveryAllowed());
     }
@@ -219,6 +228,131 @@ final class LoginDataRecoveryIntegrationTest extends IntegrationTestCase
         $this->assertSame($modifiedBefore, $guestAfter->modified);
     }
 
+    public function testRecoveryMailStoresOnlyTheHashOfTheCode(): void
+    {
+        $user = $this->createUser();
+        $this->interceptMails(1);
+
+        (new ForgotLogindataPageHarness())->callProcessRecoveryRequest($user);
+
+        $this->assertMatchesRegularExpression(
+            '/^[0-9a-f]{64}$/',
+            (string)$this->reloadUser($user)->getUnformatted('fl_recoverylogindata')
+        );
+    }
+
+    public function testACodeStoredWithoutHashDoesNotWork(): void
+    {
+        $code = $this->newCode();
+        $this->createUser(['fl_recoverylogindata' => $code, 'fl_recoverylogindatadatetime' => time()]);
+
+        $this->assertFalse((new RecoveryLogindataPageHarness($code))->isRecoveryAllowed());
+    }
+
+    public function testThePageSendsNoReferrer(): void
+    {
+        $code = $this->newCode();
+        $this->createRecoveryUser($code);
+
+        $valid = new RecoveryLogindataPageHarness($code);
+        $unknown = new RecoveryLogindataPageHarness($this->newCode());
+
+        $this->assertContains('Referrer-Policy: no-referrer', $valid->sentHeaders);
+        $this->assertContains('Referrer-Policy: no-referrer', $unknown->sentHeaders);
+    }
+
+    public function testTheUsernameFieldIsOptional(): void
+    {
+        $code = $this->newCode();
+        $this->createRecoveryUser($code);
+        $page = new RecoveryLogindataPageHarness($code, 'username');
+        $password = $this->strongPassword();
+
+        $username = $page->getFormelementByName('username');
+        $this->assertNotFalse($username);
+        $this->assertFalse($username->hasRule('required'));
+        $errors = $page->validateFieldRules([
+            'username' => '',
+            'password' => $password,
+            'password-confirm' => $password,
+        ]);
+        $this->assertArrayNotHasKey('recoverylogindata-form-username', $errors);
+    }
+
+    public function testTheUsernameOfAnotherUserIsRejected(): void
+    {
+        $other = $this->createUser();
+        $code = $this->newCode();
+        $this->createRecoveryUser($code);
+        $page = new RecoveryLogindataPageHarness($code, 'username');
+
+        $values = ['username' => $other->name];
+        $page->simulateSubmission(false, $values);
+        $page->callAllowOwnUsername();
+
+        $this->assertArrayHasKey('recoverylogindata-form-username', $page->validateFieldRules($values));
+    }
+
+    public function testTheOwnUsernameIsAccepted(): void
+    {
+        $code = $this->newCode();
+        $user = $this->createRecoveryUser($code);
+        $page = new RecoveryLogindataPageHarness($code, 'username');
+
+        $values = ['username' => $user->name];
+        $page->simulateSubmission(false, $values);
+        $page->callAllowOwnUsername();
+
+        $this->assertArrayNotHasKey('recoverylogindata-form-username', $page->validateFieldRules($values));
+    }
+
+    public function testAnEmptyUsernameKeepsTheNameAndSavesThePassword(): void
+    {
+        $code = $this->newCode();
+        $user = $this->createRecoveryUser($code);
+        $password = $this->strongPassword();
+
+        (new RecoveryLogindataPageHarness($code, 'username'))
+            ->simulateSubmission(true, ['username' => '', 'password' => $password])
+            ->render();
+
+        $fresh = $this->reloadUser($user);
+        $this->assertSame($user->name, $fresh->name);
+        $this->assertTrue($fresh->pass->matches($password));
+        $this->assertSame('', (string)$fresh->getUnformatted('fl_recoverylogindata'));
+    }
+
+    public function testAFailingSaveShowsAnErrorInsteadOfAnException(): void
+    {
+        $code = $this->newCode();
+        $user = $this->createRecoveryUser($code);
+        $password = $this->strongPassword();
+        $this->failSavingOf($user);
+
+        (new RecoveryLogindataPageHarness($code))
+            ->simulateSubmission(true, ['password' => $password])
+            ->render();
+
+        $fresh = $this->reloadUser($user);
+        $this->assertFalse($fresh->pass->matches($password));
+        // the link still works, so the user can try again
+        $this->assertSame(TextHelper::hashCode($code), (string)$fresh->getUnformatted('fl_recoverylogindata'));
+    }
+
+    public function testTheRecoveryUnlocksALockedAccountAndResetsTheFailedLogins(): void
+    {
+        $code = $this->newCode();
+        $user = $this->createRecoveryUser($code, ['fl_unlockaccount' => 'flrtest-lock-' . bin2hex(random_bytes(8))]);
+        $this->wire('cache')->save(LoginPage::failedLoginsCacheName($user), 5, 3600);
+
+        (new RecoveryLogindataPageHarness($code))
+            ->simulateSubmission(true, ['password' => $this->strongPassword()])
+            ->render();
+
+        $this->assertSame('', (string)$this->reloadUser($user)->getUnformatted('fl_unlockaccount'));
+        $this->assertEmpty($this->wire('cache')->get(LoginPage::failedLoginsCacheName($user)));
+    }
+
     // ---------------------------------------------------------------- helpers
 
     private function interceptMails(int $return): void
@@ -229,6 +363,35 @@ final class LoginDataRecoveryIntegrationTest extends IntegrationTestCase
             $event->replace = true;
             $event->return = $return;
         });
+    }
+
+    /**
+     * Let every save of the given user fail with an exception
+     * (a duplicate username cannot be used for this: ProcessWire keeps the old name and saves the
+     * rest of the user in this case)
+     */
+    private function failSavingOf(User $user): void
+    {
+        $userId = $user->id;
+        $this->hookIds[] = wire()->addHookBefore('Pages::save', function (HookEvent $event) use ($userId) {
+            $page = $event->arguments(0);
+            if ($page && (int)$page->id === $userId) {
+                throw new WireException('flr test: save failure');
+            }
+        });
+    }
+
+    private function createRecoveryUser(string $code, array $fields = []): User
+    {
+        return $this->createUser(array_merge([
+            'fl_recoverylogindata' => TextHelper::hashCode($code),
+            'fl_recoverylogindatadatetime' => time(),
+        ], $fields));
+    }
+
+    private function strongPassword(): string
+    {
+        return 'Fl7!' . bin2hex(random_bytes(6)) . 'Qz9#';
     }
 
     private function newCode(): string

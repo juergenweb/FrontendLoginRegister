@@ -6,9 +6,9 @@ namespace FrontendLoginRegister\Tests\Integration;
 
 use FrontendLoginRegister\ProfilePage;
 use ProcessWire\Page;
-use Valitron\Validator;
 
 require_once __DIR__ . '/bootstrap.php';
+require_once __DIR__ . '/ValidatesFieldRules.php';
 
 // Without a configured ProcessWire installation the parent classes of this harness do not exist,
 // so stop here - the tests using it are skipped by IntegrationTestCase anyway.
@@ -24,12 +24,13 @@ if (FLR_INTEGRATION_PW_ROOT === null) {
  *   value keep the stored value of the user.
  * - isValid() can be forced to true to simulate a valid submission.
  * - Redirects are recorded instead of being executed (a redirect exits the process).
- * - validateFieldRules() runs the validation rules of the form fields against simulated values
- *   in the same way as FrontendForms does, but without the submission guards (CSRF, timing),
- *   which cannot be passed in a CLI test.
+ * - validateFieldRules() (see ValidatesFieldRules) runs the validation rules of the form fields
+ *   against simulated values.
  */
 class ProfilePageHarness extends ProfilePage
 {
+    use ValidatesFieldRules;
+
     private bool $simulateSubmission = false;
 
     /** @var array<string, string> - simulated values by field name without the form id */
@@ -107,35 +108,5 @@ class ProfilePageHarness extends ProfilePage
     public function imageFieldNames(): array
     {
         return $this->image_fields;
-    }
-
-    /**
-     * Validate the simulated values against the validation rules of the form fields
-     * Fields without a simulated value are not validated (FrontendForms removes the rules of
-     * fields that are not inside the POST data too).
-     * @param array<string, string> $values - by field name without the form id
-     * @return array - the errors by prefixed field name
-     */
-    public function validateFieldRules(array $values): array
-    {
-        $data = [];
-        foreach ($values as $name => $value) {
-            $data[$this->getID() . '-' . $name] = $value;
-        }
-        $v = new Validator($data);
-        foreach ($this->formElements as $element) {
-            if (!method_exists($element, 'getRules')) {
-                continue;
-            }
-            $name = (string)$element->getAttribute('name');
-            if (!array_key_exists($name, $data)) {
-                continue;
-            }
-            foreach ($element->getRules() as $validatorName => $parameters) {
-                $v->rule($validatorName, $name, ...($parameters['options'] ?? []));
-            }
-        }
-        $v->validate();
-        return $v->errors();
     }
 }
