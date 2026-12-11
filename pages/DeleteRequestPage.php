@@ -22,6 +22,8 @@ use ProcessWire\WirePermissionException;
 
 class DeleteRequestPage extends FrontendLoginRegisterPages
 {
+    protected bool $superuserBlocked = false; // true if a logged-in superuser opened this page
+
     /**
      * Every form must have an ID, so let's add it via the constructor
      * @param string $id
@@ -41,6 +43,14 @@ class DeleteRequestPage extends FrontendLoginRegisterPages
             if (!$this->loginregisterConfig['input_publicDeletion']) {
                 $this->redirectToHomepage(true);
             }
+        }
+
+        // superusers must not delete their own account on the frontend (see accountDeletionForbidden())
+        if ($this->user->isLoggedin() && $this->accountDeletionForbidden($this->user)) {
+            $this->setAlert('alert_dangerClass', $this->superuserDeletionText());
+            $this->showForm = false;
+            $this->superuserBlocked = true;
+            return;
         }
 
         // default settings
@@ -113,6 +123,12 @@ class DeleteRequestPage extends FrontendLoginRegisterPages
         if (!$this->getSubmitWithAjax()) {
             $content .= $this->prependBody();
         }
+        // superuser: no form has been built - output only the alert (Form::render() only outputs
+        // the alert box if the form contains a button) and never process a submission
+        if ($this->superuserBlocked) {
+            return $content . $this->getAlert()->render();
+        }
+
         if ($this->isValid()) {
             // determine the account the deletion link is for: the logged-in user, or - on the publicly
             // reachable variant of this form - whoever the submitted (and password-verified) email belongs to
@@ -124,7 +140,11 @@ class DeleteRequestPage extends FrontendLoginRegisterPages
                 );
             }
 
-            if (!$targetUser->id) {
+            if ($targetUser->id && $this->accountDeletionForbidden($targetUser)) {
+                // superuser accounts cannot be deleted on the frontend - this also covers the publicly
+                // reachable variant of this form, where the account is identified by email + password
+                $this->setAlert('alert_dangerClass', $this->superuserDeletionText());
+            } elseif (!$targetUser->id) {
                 // should not happen, since the matchEmail rule already validated the password against this
                 // email during isValid() - guarded here defensively instead of failing on the type check below
                 $this->generateEmailSentErrorAlert();

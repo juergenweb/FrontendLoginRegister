@@ -268,3 +268,15 @@ A second call of render() (fe echo in the template plus __toString()) reported t
 If no code was present, the page redirected to "/" instead of the homepage in the visitor's language. The new method homepageUrl() is used for this redirect and by redirectToHomepage().
 
 * **Removed unused properties $fl_activation and $fl_activationdatetime from ActivationPage**
+
+* **Security: account deletion page could delete an account without its password**
+
+The deletion form (password + confirmation) is only built if the code belongs to the logged-in user and has not expired, but render() processed a submission in every case. A submitted empty form could therefore delete the account the code belongs to - also the account of somebody else - without the password check. A submission is now only processed if the deletion form has actually been built for the account of the logged-in user, and this is checked once more right before the deletion. If no form is built, the alert (fe "no user found", "link expired") is now shown as well - Form::render() only outputs the alert box if the form contains a button.
+
+* **Security: superusers could delete their own account on the frontend**
+
+Deleting the last superuser locks everybody out of the admin area. The deletion request page and the account deletion page now refuse superuser accounts with a translatable message; superusers have to be managed in the backend.
+
+* **Fixed: prependBody() failed with output formatting turned off**
+
+With output formatting turned off (fe in API or CLI context) $page->body returns a LanguagesPageFieldValue object on multi-language sites, so prependBody() threw a TypeError. The formatted value of the body field is used now.

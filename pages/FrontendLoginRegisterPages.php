@@ -141,11 +141,16 @@ class FrontendLoginRegisterPages extends Form
     protected function prependBody(): string
     {
         $content = '';
-        if ($this->wire('page')->hasField('body')) {
+        $page = $this->wire('page');
+        if ($page->hasField('body')) {
+            // getFormatted() instead of ->body: with output formatting turned off (fe in API/CLI
+            // context) ->body returns a LanguagesPageFieldValue object on multi-language sites
+            // (or null if empty), which violates the string return type
+            $body = (string)$page->getFormatted('body');
             if ($this->prependBody) {
-                $this->prepend($this->wire('page')->body);
+                $this->prepend($body);
             } else {
-                $content = $this->wire('page')->body;
+                $content = $body;
             }
         }
         return $content;
@@ -264,6 +269,27 @@ class FrontendLoginRegisterPages extends Form
             ->removeCSSClass('alert_warningClass')
             ->setCSSClass($cssClass)
             ->setText($text);
+    }
+
+    /**
+     * Check if an account must not be deleted via the frontend
+     * Superuser accounts are excluded: deleting the last superuser would lock everybody out of the
+     * admin area, so superusers have to be managed in the backend.
+     * @param User $user
+     * @return bool - true if the account must not be deleted on the frontend
+     */
+    protected function accountDeletionForbidden(User $user): bool
+    {
+        return $user->isSuperuser();
+    }
+
+    /**
+     * The text shown if a superuser tries to delete the own account on the frontend
+     * @return string
+     */
+    protected function superuserDeletionText(): string
+    {
+        return $this->_('Superuser accounts cannot be deleted on the frontend. Please use the user administration in the backend instead.');
     }
 
     /**

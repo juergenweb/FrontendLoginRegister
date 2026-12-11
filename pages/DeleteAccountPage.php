@@ -34,6 +34,7 @@ class DeleteAccountPage extends FrontendLoginRegisterPages
     // removal in a follow-up.
     protected string $fl_deleteaccount = '';
     protected int|string $fl_deleteaccountdatetime = '';
+    protected bool $deletionAllowed = false; // true only if the deletion form has been built for the logged-in user
 
     /**
      * Every form must have an ID, so let's add it via the constructor
@@ -61,60 +62,115 @@ class DeleteAccountPage extends FrontendLoginRegisterPages
 
         $this->wire('session')->remove('deletion');
 
+        $this->initDeletionForm();
+    }
+
+    /**
+     * Check the deletion code and build the deletion form
+     *
+     * The form (password + confirmation checkbox) is only built if all checks pass. In every
+     * other case $deletionAllowed stays false, and render() must not delete anything - otherwise
+     * a submission of an (empty) form would skip the password check and the check below that the
+     * code belongs to the logged-in user.
+     * @return void
+     * @throws WireException
+     * @throws WirePermissionException
+     * @throws Exception
+     */
+    protected function initDeletionForm(): void
+    {
+        $this->deletionAllowed = false;
+
         // check if user exists first
-        if ($this->checkForUser('deleteaccountcode')) {
-            // The code alone identifies which account it belongs to, but not that the person
-            // currently logged in IS that account - without this check, any logged-in visitor who
-            // gets hold of someone else's deletion code (and that account's password) could delete
-            // that other account instead of their own. Treat a mismatch the same way checkForUser()
-            // itself treats "no user found" - same alert, same hidden form - so this doesn't reveal
-            // anything about whether the code is valid for some other account.
-            if ($this->user->id !== $this->wire('user')->id) {
-                $this->setAlert('alert_dangerClass', $this->_('Sorry, but no user was found with this code.'));
-                $this->showForm = false;
-                return;
-            }
-            // afterwards check if the deletion link is not expired
-            if (!$this->checkForDeletionLinkExpired()) {
-                // default settings
-                $this->setMaxAttempts(3);
-                $this->setMinTime(2);
-                $this->setSuccessMsg($this->_('Your account has been successfully deleted.'));
-                $this->setAttribute('action', $this->wire('page')->url . '?deleteaccountcode=' . $this->queryString);
-                $this->setSubmitWithAjax($this->useAjax);
-                $this->disableCaptcha();
-
-                // password
-                $pass = new Password('pass');
-                $pass->setRule('checkPasswordOfUser', $this->user);
-                // no need to display the password requirements here
-                $pass->showPasswordRequirements(false);
-                $pass->showPasswordToggle(!$this->loginregisterConfig['input_hide_passwordtoggle']);
-                $this->add($pass);
-
-                // create info box for account deletion
-                $info = new Alert();
-                $info->setAttribute('id', 'deletion-hint');
-                $info->setCSSClass('alert_warningClass');
-                $text = '<p>' . $this->_('Are you sure that you want to delete your whole account?') . '<br>';
-                $text .= $this->_('Your profile and related account information will be deleted forever!') . '<br>';
-                $text .= $this->_('Please note that there is no option to restore the account once it is deleted.') . '<br>';
-                $text .= $this->_('If you are absolutely sure, please tick the box below to confirm your deletion.') . '</p>';
-                $info->setText($text);
-                $this->add($info);
-
-                // confirmation checkbox
-                $confirm = new InputCheckbox('confirm-deletion');
-                $confirm->setLabel($this->_('I have read the notes above and confirm to delete my account.'));
-                $confirm->setRule('required')->setCustomMessage($this->_('You have to confirm the deletion of your account.'));
-                $this->add($confirm);
-
-                // button
-                $button = new Button('submit');
-                $button->setAttribute('value', $this->_('Delete account'));
-                $this->add($button);
-            }
+        if (!$this->checkForUser('deleteaccountcode')) {
+            return;
         }
+
+        // The code alone identifies which account it belongs to, but not that the person
+        // currently logged in IS that account - without this check, any logged-in visitor who
+        // gets hold of someone else's deletion code (and that account's password) could delete
+        // that other account instead of their own. Treat a mismatch the same way checkForUser()
+        // itself treats "no user found" - same alert, same hidden form - so this doesn't reveal
+        // anything about whether the code is valid for some other account.
+        if ($this->user->id !== $this->wire('user')->id) {
+            $this->setAlert('alert_dangerClass', $this->_('Sorry, but no user was found with this code.'));
+            $this->showForm = false;
+            return;
+        }
+
+        // superusers must not delete their own account on the frontend - deleting the last
+        // superuser would lock everybody out of the admin area
+        if ($this->accountDeletionForbidden($this->user)) {
+            $this->setAlert('alert_dangerClass', $this->superuserDeletionText());
+            $this->showForm = false;
+            return;
+        }
+
+        // afterwards check if the deletion link is not expired
+        if ($this->checkForDeletionLinkExpired()) {
+            return;
+        }
+
+        // default settings
+        $this->setMaxAttempts(3);
+        $this->setMinTime(2);
+        $this->setSuccessMsg($this->_('Your account has been successfully deleted.'));
+        $this->setAttribute('action', $this->wire('page')->url . '?deleteaccountcode=' . $this->queryString);
+        $this->setSubmitWithAjax($this->useAjax);
+        $this->disableCaptcha();
+
+        // password
+        $pass = new Password('pass');
+        $pass->setRule('checkPasswordOfUser', $this->user);
+        // no need to display the password requirements here
+        $pass->showPasswordRequirements(false);
+        $pass->showPasswordToggle(!$this->loginregisterConfig['input_hide_passwordtoggle']);
+        $this->add($pass);
+
+        // create info box for account deletion
+        $info = new Alert();
+        $info->setAttribute('id', 'deletion-hint');
+        $info->setCSSClass('alert_warningClass');
+        $text = '<p>' . $this->_('Are you sure that you want to delete your whole account?') . '<br>';
+        $text .= $this->_('Your profile and related account information will be deleted forever!') . '<br>';
+        $text .= $this->_('Please note that there is no option to restore the account once it is deleted.') . '<br>';
+        $text .= $this->_('If you are absolutely sure, please tick the box below to confirm your deletion.') . '</p>';
+        $info->setText($text);
+        $this->add($info);
+
+        // confirmation checkbox
+        $confirm = new InputCheckbox('confirm-deletion');
+        $confirm->setLabel($this->_('I have read the notes above and confirm to delete my account.'));
+        $confirm->setRule('required')->setCustomMessage($this->_('You have to confirm the deletion of your account.'));
+        $this->add($confirm);
+
+        // button
+        $button = new Button('submit');
+        $button->setAttribute('value', $this->_('Delete account'));
+        $this->add($button);
+
+        $this->deletionAllowed = true;
+    }
+
+    /**
+     * Delete the account after the deletion form has been submitted successfully
+     * Checks once more that the form has actually been built for this account, that the account
+     * is the one of the logged-in user and that it is not a superuser account.
+     * @return bool - true if the account has been deleted
+     * @throws WireException
+     */
+    protected function deleteConfirmedAccount(): bool
+    {
+        if (!$this->deletionAllowed) {
+            return false;
+        }
+        if ($this->user->id !== $this->wire('user')->id) {
+            return false;
+        }
+        if ($this->accountDeletionForbidden($this->user)) {
+            return false;
+        }
+        return (bool)$this->wire('users')->delete($this->user);
     }
 
     /**
@@ -182,9 +238,16 @@ class DeleteAccountPage extends FrontendLoginRegisterPages
         if (!$this->getSubmitWithAjax()) {
             $content .= $this->prependBody();
         }
+        // No deletion form has been built (unknown/foreign/expired code, superuser account): never
+        // process a submission in this case (see initDeletionForm()) and output the alert directly -
+        // Form::render() only outputs the alert box if the form contains a button.
+        if (!$this->deletionAllowed) {
+            return $content . $this->getAlert()->render();
+        }
+
         if ($this->isValid()) {
             // delete the user
-            if (!$this->wire('users')->delete($this->user)) {
+            if (!$this->deleteConfirmedAccount()) {
                 // problem deleting the user - set an alert to inform the user
                 $this->setAlert('alert_dangerClass', $this->_('Unfortunately there was a technical problem deleting your account. Please try it once more or contact the webmaster of the site.'));
             }
