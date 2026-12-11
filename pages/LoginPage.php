@@ -673,7 +673,7 @@ class LoginPage extends FrontendLoginRegisterPages
 
                         // save the lock code inside the database
                         $user->setOutputFormatting(false);
-                        $user->fl_unlockaccount = $lockCode; // code
+                        $user->fl_unlockaccount = TextHelper::hashCode($lockCode); // only the hash of the code
                         $user->save();
                         $user->setOutputFormatting();
 
@@ -1015,13 +1015,46 @@ class LoginPage extends FrontendLoginRegisterPages
     {
         if ($this->mailCooldownActive($user, 'unlock')) {
             $this->setAlert('alert_dangerClass', $this->_('Dear user! Your account is still blocked! Please follow the instructions inside the email we have sent to you to unlock your account again.'));
-        } elseif ($this->sendAccountLockedMail($user, $user->fl_unlockaccount)) {
+        } elseif ($this->sendNewUnlockCode($user)) {
             $this->startMailCooldown($user, 'unlock', self::MAIL_COOLDOWN);
             $this->setAlert('alert_dangerClass', $this->_('Dear user! Your account is still blocked! An email with a link to unlock your account has been sent once more to your email address. Please follow the instructions inside the email to unlock your account again.'));
         } else {
             $this->setAlert('alert_warningClass', $this->_('Dear user! Your account is still blocked! Due to technical problems an email with the unlock code could not be sent to you. Please try again a little later or contact the webmaster of this site.'));
         }
         $this->showForm = false;
+    }
+
+    /**
+     * Store the hash of an unlock code on the user - the link in the mail contains the code itself
+     * @param User $user
+     * @param string $code
+     * @return bool - true if the user has been saved
+     */
+    protected function storeUnlockCode(User $user, string $code): bool
+    {
+        $user->setOutputFormatting(false);
+        $user->fl_unlockaccount = TextHelper::hashCode($code);
+        $saved = (bool)$user->save();
+        $user->setOutputFormatting();
+        return $saved;
+    }
+
+    /**
+     * Create a new unlock code for a locked account and send it by mail
+     * Only the hash of the code is stored, so the code of the first mail cannot be sent again.
+     * The account stays locked in every case.
+     * @param User $user
+     * @return bool - true if the mail has been sent
+     * @throws WireException
+     * @throws WirePermissionException
+     */
+    protected function sendNewUnlockCode(User $user): bool
+    {
+        $lockCode = $this->createQueryCode();
+        if (!$this->storeUnlockCode($user, $lockCode)) {
+            return false;
+        }
+        return $this->sendAccountLockedMail($user, $lockCode);
     }
 
     /**
@@ -1036,11 +1069,7 @@ class LoginPage extends FrontendLoginRegisterPages
     protected function lockAccountAfterFailedLogins(User $user): bool
     {
         $lockCode = $this->createQueryCode();
-        $user->setOutputFormatting(false);
-        $user->fl_unlockaccount = $lockCode;
-        $saved = (bool)$user->save();
-        $user->setOutputFormatting();
-        if (!$saved) {
+        if (!$this->storeUnlockCode($user, $lockCode)) {
             return false;
         }
         $this->resetFailedLogins($user);

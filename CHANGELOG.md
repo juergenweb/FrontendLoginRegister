@@ -420,3 +420,25 @@ If the mail module threw an exception while sending the activation mail, the vis
 * **Removed: unused method RegisterPage::getDeleteDateTime()**
 
 The method was not used anywhere in the module and has been removed together with its tests.
+
+* **Fixed: locked accounts could not be unlocked**
+
+The unlock page checked the entered password with the FrontendForms rule "checkPasswordOfUser". This rule always checks the password of the logged-in user, but the visitor of the unlock page is a guest - so the password never matched and no account could be unlocked. The password is now checked against the locked account with an own validation rule. It is no longer checked against the current password requirements, because the stored password may have been set before they were configured.
+
+* **Fixed: unknown unlock code was not handled**
+
+With an unknown code, the form was still built and processed on the guest user. Now no form is built, the alert is shown, and a submission is never processed (and never saved on the guest user).
+
+* **Fixed: account was locked again after one wrong password**
+
+The failed logins counter of the login page was not reset when an account was unlocked, so one mistyped password afterward locked the account again. Unlocking now resets the counter. A failing save is written to the log "unlock-account".
+
+* **Fixed: unlock form used the id of the account deletion form**
+
+The unlock form used the id "deletion-form" of the account deletion form, so both forms shared their session data (fe attempts and blocking). The id is now "unlockaccount-form".
+
+* **Security: unlock code stored in plain text and sent as referer**
+
+Only the SHA-256 hash of the unlock code is stored now, the link in the mail contains the code itself. If the unlock mail is sent again (after the mail cooldown), a new code is created, because the code of the first mail is no longer known - the link of the first mail does not work anymore then. Unlock links sent before this update do not work anymore, a new one is sent with the next login attempt. The unlock page sends the header "Referrer-Policy: no-referrer" now.
+
+* **Removed: unused property UnlockAccountPage::$fl_unlockaccount**

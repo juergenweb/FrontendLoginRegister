@@ -213,6 +213,18 @@ class FrontendLoginRegisterPages extends Form
     }
 
     /**
+     * Send an HTTP header (extracted to be replaceable in tests)
+     * @param string $header
+     * @return void
+     */
+    protected function sendHeader(string $header): void
+    {
+        if (!headers_sent()) {
+            header($header);
+        }
+    }
+
+    /**
      * Set all user data entered inside a form to a user object
      * Will be saved later on to the user
      * @param User $user

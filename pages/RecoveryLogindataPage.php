@@ -138,18 +138,6 @@ class RecoveryLogindataPage extends FrontendLoginRegisterPages
     }
 
     /**
-     * Send an HTTP header (extracted to be replaceable in tests)
-     * @param string $header
-     * @return void
-     */
-    protected function sendHeader(string $header): void
-    {
-        if (!headers_sent()) {
-            header($header);
-        }
-    }
-
-    /**
      * Only the hash of the recovery code is stored in the database
      * @param string $code
      * @return string
