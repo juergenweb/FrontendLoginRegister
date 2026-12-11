@@ -76,6 +76,30 @@ final class PageTrackingHelperTest extends TestCase
         $this->assertFalse(PageTrackingHelper::shouldTrack(...$this->args(['templateName' => 'fl_logoutpage'])));
     }
 
+    public static function modulePageTemplateProvider(): array
+    {
+        $templates = [
+            'fl_registerpage', 'fl_profilepage', 'fl_forgotlogindatapage', 'fl_recoverylogindatapage',
+            'fl_activationpage', 'fl_deleterequestpage', 'fl_deleteaccountpage', 'fl_unlockaccountpage',
+        ];
+        return array_combine($templates, array_map(fn (string $template): array => [$template], $templates));
+    }
+
+    /**
+     * Regression test: after login, "redirect to the previous page" led to fe the activation page
+     * (without code), which redirected to the homepage at once
+     */
+    #[\PHPUnit\Framework\Attributes\DataProvider('modulePageTemplateProvider')]
+    public function testDoesNotTrackAnyPageOfTheModule(string $template): void
+    {
+        $this->assertFalse(PageTrackingHelper::shouldTrack(...$this->args(['templateName' => $template])));
+    }
+
+    public function testTracksTemplatesWhichOnlyContainTheModulePrefix(): void
+    {
+        $this->assertTrue(PageTrackingHelper::shouldTrack(...$this->args(['templateName' => 'shop_fl_page'])));
+    }
+
     public function testDoesNotWriteTheSamePageAgain(): void
     {
         $this->assertFalse(PageTrackingHelper::shouldTrack(...$this->args(['storedPageId' => 1050])));

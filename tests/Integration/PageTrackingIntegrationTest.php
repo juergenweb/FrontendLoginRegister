@@ -89,9 +89,17 @@ final class PageTrackingIntegrationTest extends IntegrationTestCase
 
     private function findFrontendPageOrSkip(): Page
     {
-        $page = $this->wire('pages')->get(
-            'parent=1, template!=admin|fl_loginpage|fl_logoutpage, id!=' . (int)$this->wire('config')->http404PageID . ', include=hidden'
+        // pages of this module are never tracked - take the first other page
+        $candidates = $this->wire('pages')->find(
+            'parent=1, template!=admin, id!=' . (int)$this->wire('config')->http404PageID . ', include=hidden'
         );
+        $page = new \ProcessWire\NullPage();
+        foreach ($candidates as $candidate) {
+            if (!str_starts_with((string)$candidate->template->name, 'fl_')) {
+                $page = $candidate;
+                break;
+            }
+        }
         if (!$page->id) {
             $this->markTestSkipped('No frontend page below the homepage found.');
         }

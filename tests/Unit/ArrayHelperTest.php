@@ -132,10 +132,43 @@ final class ArrayHelperTest extends TestCase
         // mirrors the shape of the session's failed-login-attempts array this was written for:
         // string keys (usernames/emails) nested arbitrarily deep, mixed with numeric list keys
         $array = [
-            'a' => ['b' => ['c' => 1, 5 => 2]],
+            'a' => ['b' => ['c' => 1, 'e' => [2, 3]]],
             'd' => 3,
         ];
 
-        $this->assertSame(['a', 'b', 'c', 'd'], ArrayHelper::arrayKeysMulti($array));
+        $this->assertSame(['a', 'b', 'c', 'e', 'd'], ArrayHelper::arrayKeysMulti($array));
+    }
+
+    public function testArrayKeysMultiKeepsNumericUsernamesAsStrings(): void
+    {
+        // PHP converts the key "12345" to the integer 12345 - it is still a username, not an index
+        $array = ['12345' => ['x', 'y'], 'user' => ['z']];
+
+        $this->assertSame(['12345', 'user'], ArrayHelper::arrayKeysMulti($array));
+    }
+
+    public function testArrayKeysMultiKeepsIntegerKeysOfAssociativeArrays(): void
+    {
+        $this->assertSame(['c', '5'], ArrayHelper::arrayKeysMulti(['c' => 1, 5 => 2]));
+    }
+
+    public function testArrayKeysMultiDropsTheIndexKeysOfNestedLists(): void
+    {
+        $this->assertSame(['user'], ArrayHelper::arrayKeysMulti([['user' => 1], [2, 3]]));
+    }
+
+    public function testSearchMultiArraySkipsRowsWhichAreNoArrays(): void
+    {
+        // on a string, $item[4] would be the 5th character ("4") and $item[1] the 2nd one
+        $rows = ['0123456', ['x', 'valid match', 'x', 'x', '4']];
+
+        $this->assertSame('valid match', ArrayHelper::searchMultiArray('4', $rows));
+    }
+
+    public function testSearchMultiArrayReturnsNullIfTheValueIsNoString(): void
+    {
+        $rows = [['x', ['not', 'a', 'string'], 'x', 'x', 'hash']];
+
+        $this->assertNull(ArrayHelper::searchMultiArray('hash', $rows));
     }
 }

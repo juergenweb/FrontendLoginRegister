@@ -197,6 +197,28 @@ final class ModuleConfigIntegrationTest extends IntegrationTestCase
         $this->assertStringNotContainsStringIgnoringCase('<body', $result);
     }
 
+    public function testAddCheckboxPutsTheNotesBelowTheCheckboxAndKeepsScripts(): void
+    {
+        $get = $this->wire('input')->get;
+        $this->originalNameParam = $get->name;
+        $this->nameParamChanged = true;
+        $get->name = 'FrontendLoginRegister';
+
+        $script = '<script>var closing = "</div>";</script>';
+        $form = '<form><select name="language_de"><option value="">Keine Auswahl</option></select></form>' . $script;
+        $event = new HookEvent(['return' => $form]);
+
+        $this->invokeModuleMethod('addCheckbox', $event);
+        $result = (string)$event->return;
+
+        $checkboxPosition = strpos($result, 'mail_language_de');
+        $notesPosition = strpos($result, 'class="notes"');
+        $this->assertNotFalse($checkboxPosition);
+        $this->assertNotFalse($notesPosition);
+        $this->assertGreaterThan($checkboxPosition, $notesPosition, 'The notes have to be below the checkbox.');
+        $this->assertStringContainsString($script, $result);
+    }
+
     /*
     |--------------------------------------------------------------------------
     | Bug 4 + 5: module config page

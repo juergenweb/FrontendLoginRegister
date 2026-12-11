@@ -82,11 +82,25 @@ final class AccountCleanupHelperTest extends TestCase
         $this->assertFalse(AccountCleanupHelper::isDeletionDue($created, 0, 0, 0, $this->now));
     }
 
-    public function testWithRemindersEnabledDeletionWaitsUntilTheReminderHasBeenSent(): void
+    public function testWithoutSentReminderTheDeletionPeriodStartsWhenTheReminderWasDue(): void
     {
+        // reminder due after 1 day, deletion 3 days later: due after 4 days in total
+        $this->assertFalse(AccountCleanupHelper::isDeletionDue($this->now - 3 * self::DAY, 0, 1, 3, $this->now));
+        $this->assertTrue(AccountCleanupHelper::isDeletionDue($this->now - 5 * self::DAY, 0, 1, 3, $this->now));
+    }
+
+    public function testAnAccountWhoseReminderFailsIsDeletedSometime(): void
+    {
+        // before, an account without sent reminder was never deleted
         $created = $this->now - 365 * self::DAY;
 
-        $this->assertFalse(AccountCleanupHelper::isDeletionDue($created, 0, 1, 3, $this->now));
+        $this->assertTrue(AccountCleanupHelper::isDeletionDue($created, 0, 1, 3, $this->now));
+    }
+
+    public function testWithoutSentReminderNoAccountIsDeletedBeforeTheReminderWasDue(): void
+    {
+        // reminder due after 7 days, deletion 1 day later
+        $this->assertFalse(AccountCleanupHelper::isDeletionDue($this->now - 6 * self::DAY, 0, 7, 1, $this->now));
     }
 
     public function testWithRemindersEnabledTheDeletionPeriodStartsAtTheReminderDate(): void
@@ -110,5 +124,55 @@ final class AccountCleanupHelperTest extends TestCase
     {
         $this->assertTrue(AccountCleanupHelper::isReminderDue(time() - 2 * self::DAY, 0, 1));
         $this->assertTrue(AccountCleanupHelper::isDeletionDue(time() - 4 * self::DAY, 0, 0, 3));
+    }
+
+    /*
+    |--------------------------------------------------------------------------
+    | deletionTimestamp() - the deletion date shown in the reminder mail
+    |--------------------------------------------------------------------------
+    */
+
+    public function testDeletionTimestampIsNullIfDeletionIsDisabled(): void
+    {
+        $this->assertNull(AccountCleanupHelper::deletionTimestamp($this->now, 0, 1, 0));
+    }
+
+    public function testDeletionTimestampStartsAtTheSentReminder(): void
+    {
+        $created = $this->now - 10 * self::DAY;
+        $reminderSent = $this->now - 2 * self::DAY;
+
+        $this->assertSame(
+            $reminderSent + 3 * self::DAY,
+            AccountCleanupHelper::deletionTimestamp($created, $reminderSent, 1, 3)
+        );
+    }
+
+    public function testDeletionTimestampStartsAtTheDueReminderDateIfNoReminderWasSent(): void
+    {
+        $created = $this->now - 10 * self::DAY;
+
+        $this->assertSame(
+            $created + (7 + 3) * self::DAY,
+            AccountCleanupHelper::deletionTimestamp($created, 0, 7, 3)
+        );
+    }
+
+    public function testDeletionTimestampStartsAtTheRegistrationIfRemindersAreDisabled(): void
+    {
+        $created = $this->now - 10 * self::DAY;
+
+        $this->assertSame($created + 3 * self::DAY, AccountCleanupHelper::deletionTimestamp($created, 0, 0, 3));
+    }
+
+    public function testDeletionIsDueExactlyAfterTheDeletionTimestamp(): void
+    {
+        // the date in the reminder mail must match the real deletion
+        $created = $this->now - 10 * self::DAY;
+        $reminderSent = $this->now - 5 * self::DAY;
+        $deletion = AccountCleanupHelper::deletionTimestamp($created, $reminderSent, 1, 3);
+
+        $this->assertFalse(AccountCleanupHelper::isDeletionDue($created, $reminderSent, 1, 3, $deletion));
+        $this->assertTrue(AccountCleanupHelper::isDeletionDue($created, $reminderSent, 1, 3, $deletion + 1));
     }
 }

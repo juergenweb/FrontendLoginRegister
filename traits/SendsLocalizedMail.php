@@ -24,7 +24,6 @@ namespace FrontendLoginRegister;
  * File name: SendsLocalizedMail.php
  */
 
-use DateTime;
 use FrontendForms\Form;
 use ProcessWire\User;
 use ProcessWire\WireException;
@@ -91,7 +90,6 @@ trait SendsLocalizedMail
      * @throws WireException
      * @throws WirePermissionException
      * @throws \DOMException
-     * @throws \DateMalformedStringException
      */
     public function sendReminderMail(User $user): bool
     {
@@ -106,9 +104,8 @@ trait SendsLocalizedMail
         // add placeholders !!important!!
         $this->createGeneralPlaceholders();
 
-        $days_to_delete = $this->daysToDelete($user);
-
-        $date_to_delete_ts = (new DateTime('NOW'))->modify('+' . $days_to_delete . ' days')->getTimestamp();
+        // same rules as the real deletion of the account (AccountCleanupHelper::isDeletionDue())
+        $date_to_delete_ts = $this->deletionTimestamp($user);
 
         // create placeholder variables
 
@@ -117,8 +114,9 @@ trait SendsLocalizedMail
             $this->wire('datetime')->date($this->getDateFormat($user), $user->created));
 
         // 2) deletion date
-        $this->setMailPlaceholder('deletedate',
-            $this->wire('datetime')->date($this->getDateFormat($user), $date_to_delete_ts));
+        // empty if the deletion of unverified accounts is disabled
+        $this->setMailPlaceholder('deletedate', ($date_to_delete_ts === null) ? ''
+            : $this->wire('datetime')->date($this->getDateFormat($user), $date_to_delete_ts));
 
         // 3) verification link
         $this->setMailPlaceholder('verificationlink', $this->createActivationLink($user));

@@ -40,38 +40,6 @@ final class TimeHelperTest extends TestCase
         $this->assertSame($expected, TimeHelper::secondsToTimeParts($seconds));
     }
 
-    public function testDaysToDeleteAddsConfiguredDaysToTheElapsedDaysSinceRegistration(): void
-    {
-        $now = strtotime('2026-01-15 12:00:00');
-        $registeredAt = strtotime('2026-01-10 08:00:00'); // 5 days before $now
-
-        $this->assertSame(5 + 3, TimeHelper::daysToDelete($registeredAt, 3, $now));
-    }
-
-    public function testDaysToDeleteWithZeroElapsedDays(): void
-    {
-        $now = strtotime('2026-01-15 12:00:00');
-        $registeredAt = $now; // registered right now
-
-        $this->assertSame(7, TimeHelper::daysToDelete($registeredAt, 7, $now));
-    }
-
-    public function testDaysToDeleteWithZeroConfiguredDeleteDays(): void
-    {
-        $now = strtotime('2026-01-15 12:00:00');
-        $registeredAt = strtotime('2026-01-01 12:00:00'); // 14 days before $now
-
-        $this->assertSame(14, TimeHelper::daysToDelete($registeredAt, 0, $now));
-    }
-
-    public function testDaysToDeleteDefaultsToCurrentTimeWhenNowIsNotGiven(): void
-    {
-        $registeredAt = time() - (2 * 86400); // registered 2 days ago
-
-        // no $now argument - falls back to time() internally
-        $this->assertSame(2 + 1, TimeHelper::daysToDelete($registeredAt, 1));
-    }
-
     public static function secondsToReadablePartsProvider(): array
     {
         return [

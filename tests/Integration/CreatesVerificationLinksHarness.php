@@ -85,12 +85,12 @@ class CreatesVerificationLinksHarness extends WireData
     }
 
     /**
-     * Public pass-through to the trait's protected daysToDelete().
+     * Public pass-through to the trait's protected deletionTimestamp().
      * @param User $user
-     * @return int
+     * @return int|null
      */
-    public function callDaysToDelete(User $user): int
+    public function callDeletionTimestamp(User $user): ?int
     {
-        return $this->daysToDelete($user);
+        return $this->deletionTimestamp($user);
     }
 }

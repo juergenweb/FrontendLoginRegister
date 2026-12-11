@@ -29,8 +29,13 @@ class ArrayHelper
     public static function searchMultiArray(string $val, array $array): ?string
     {
         foreach ($array as $item) {
+            // only arrays are valid rows - on a string, $item[4] would return a single character
+            if (!is_array($item)) {
+                continue;
+            }
             if (($item[4] ?? null) === $val) {
-                return $item[1];
+                // never return anything else than a string (the return type would throw a TypeError)
+                return is_string($item[1] ?? null) ? $item[1] : null;
             }
         }
         return null;
@@ -58,29 +63,32 @@ class ArrayHelper
     }
 
     /**
-     * Recursively collect all keys of a (possibly nested) array, keeping only the
-     * non-numeric (string) ones.
+     * Recursively collect all keys of a (possibly nested) array, without the index keys of lists.
+     * PHP converts numeric string keys (fe the username "12345") to integers, so integer keys
+     * cannot be dropped in general - only the keys of lists (keys 0, 1, 2, ... in this order) are index keys.
+     * All other keys are returned as strings.
      * Pure logic extracted from LoginPage::arrayKeysMulti() - used there to find which
      * username/email values a session's failed-login-attempts array was keyed by, so
      * numeric (list-index) keys are noise that has to be filtered out.
      * @param array $array
-     * @return array - the non-numeric keys found anywhere in the array, reindexed from 0
+     * @return array - the keys (as strings) found anywhere in the array, without index keys of lists
      */
     public static function arrayKeysMulti(array $array): array
     {
         $keys = [];
+        // same as array_is_list(), which needs PHP 8.1 (the module supports PHP 8.0)
+        $isList = ($array === []) || (array_keys($array) === range(0, count($array) - 1));
 
         foreach ($array as $key => $value) {
-            $keys[] = $key;
+            if (!$isList) {
+                $keys[] = (string)$key;
+            }
 
             if (is_array($value)) {
                 $keys = array_merge($keys, self::arrayKeysMulti($value));
             }
         }
 
-        // filter out all numeric values
-        $keys = array_filter($keys, fn ($item) => !is_int($item));
-
-        return array_values($keys);
+        return $keys;
     }
 }

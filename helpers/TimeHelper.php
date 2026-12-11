@@ -4,8 +4,6 @@ declare(strict_types=1);
 
 namespace FrontendLoginRegister;
 
-use DateTime;
-
 /*
  * Small collection of pure, wire()-free time/date helper functions.
  *
@@ -66,32 +64,5 @@ class TimeHelper
             'minute' => intdiv($ss % 3600, 60),
             'second' => $ss % 60,
         ];
-    }
-
-    /**
-     * Calculate the total number of days between a registration timestamp and "now", plus a
-     * configured number of additional days - used to tell a not-yet-activated user how many days
-     * are left before their account is auto-deleted.
-     * Pure logic extracted from CreatesVerificationLinks::daysToDelete(), which still owns
-     * reading $user->created and the module configuration.
-     * @param int $createdTimestamp - the user's registration date, as a unix timestamp
-     * @param int $inputDeleteDays - the configured number of additional days (input_delete)
-     * @param int|null $now - the current unix timestamp; defaults to time() - overridable for tests
-     * @return int
-     */
-    public static function daysToDelete(int $createdTimestamp, int $inputDeleteDays, ?int $now = null): int
-    {
-        $now = $now ?? time();
-
-        $registration = new DateTime();
-        $registration->setTimestamp($createdTimestamp);
-
-        $current = new DateTime();
-        $current->setTimestamp($now);
-
-        $diff = $registration->diff($current);
-        $diffDays = (int)$diff->format('%a');
-
-        return $diffDays + $inputDeleteDays;
     }
 }

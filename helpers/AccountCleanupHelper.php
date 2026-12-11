@@ -55,9 +55,12 @@ class AccountCleanupHelper
 
     /**
      * Check if a not yet activated user account should be deleted now.
-     * If reminders are enabled, the deletion period starts after the reminder mail has been sent,
-     * so an account is never deleted before the user got the reminder. If reminders are disabled,
-     * the deletion period starts at the registration date.
+     * If reminders are enabled, the deletion period starts after the reminder mail has been sent.
+     * If no reminder has been sent (fe because the mail server rejects the address), the deletion
+     * period starts at the date the reminder was due - otherwise such an account would never be
+     * deleted, and its activation link would never expire. So an account is never deleted before
+     * its reminder was due, but at the latest after the reminder days plus the deletion days.
+     * If reminders are disabled, the deletion period starts at the registration date.
      * Only call this for users which are still unverified - an activated account must never be
      * passed in here (the caller is responsible for selecting unverified users only).
      * @param int $createdTimestamp - the registration date of the user (unix timestamp)
@@ -76,19 +79,45 @@ class AccountCleanupHelper
     ): bool {
         $now = $now ?? time();
 
+        $deletionTimestamp = self::deletionTimestamp(
+            $createdTimestamp,
+            $reminderSentTimestamp,
+            $remindDays,
+            $deleteDays
+        );
+
+        return $deletionTimestamp !== null && $deletionTimestamp < $now;
+    }
+
+    /**
+     * Get the date from which a not yet activated user account will be deleted.
+     * Uses exactly the same rules as isDeletionDue(), so the deletion date shown to the user
+     * (fe in the reminder mail) matches the date the account is really deleted.
+     * @param int $createdTimestamp - the registration date of the user (unix timestamp)
+     * @param int $reminderSentTimestamp - the stored reminder date (unix timestamp), 0 if no reminder was sent yet
+     * @param int $remindDays - the configured number of days (input_remind), 0 disables reminders
+     * @param int $deleteDays - the configured number of days (input_delete), 0 disables deletion
+     * @return int|null - the deletion date as unix timestamp, null if deletion is disabled
+     */
+    public static function deletionTimestamp(
+        int $createdTimestamp,
+        int $reminderSentTimestamp,
+        int $remindDays,
+        int $deleteDays
+    ): ?int {
         if ($deleteDays <= 0) {
-            return false; // deletion is disabled
+            return null; // deletion is disabled
         }
 
         if ($remindDays > 0) {
-            if ($reminderSentTimestamp <= 0) {
-                return false; // wait until the reminder has been sent
-            }
-            $startTimestamp = $reminderSentTimestamp;
+            // the reminder date, or the date the reminder was due if it has not been sent
+            $startTimestamp = ($reminderSentTimestamp > 0)
+                ? $reminderSentTimestamp
+                : $createdTimestamp + $remindDays * self::SECONDS_PER_DAY;
         } else {
             $startTimestamp = $createdTimestamp;
         }
 
-        return ($startTimestamp + $deleteDays * self::SECONDS_PER_DAY) < $now;
+        return $startTimestamp + $deleteDays * self::SECONDS_PER_DAY;
     }
 }

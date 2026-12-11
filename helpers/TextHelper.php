@@ -46,19 +46,10 @@ class TextHelper
         $text = str_replace("ß", "ss", $text);
 
         // Replace all others and output it
-        return iconv("utf-8", "ASCII//TRANSLIT", $text);
-    }
-
-    /**
-     * Convert the values of a text box to an array
-     * Each value has to be written on a new line
-     * @param string|null $textarea - the value of the textarea field
-     * @return array
-     */
-    public static function newLineToArray(?string $textarea = null): array
-    {
-        // remove extra spaces from each array value
-        return array_map('trim', explode("\n", (string)$textarea));
+        // iconv() returns false (with a notice) if the text is not valid UTF-8 - in this case
+        // return the text without transliteration instead of causing a TypeError
+        $converted = @iconv("utf-8", "ASCII//TRANSLIT", $text);
+        return ($converted === false) ? $text : $converted;
     }
 
     /**

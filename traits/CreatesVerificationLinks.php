@@ -24,15 +24,21 @@ use function ProcessWire\__;
 trait CreatesVerificationLinks
 {
     /**
-     * Calculate the difference in days between now and the deletion date
-     * Pure logic lives in FrontendLoginRegister\TimeHelper::daysToDelete() (unit-tested
-     * there) - this method just resolves $user->created and the module configuration.
+     * Get the date from which a not yet activated user account will be deleted
+     * Pure logic lives in FrontendLoginRegister\AccountCleanupHelper::deletionTimestamp() (unit-tested
+     * there), which uses the same rules as the real deletion - this method just resolves the user
+     * fields and the module configuration.
      * @param User $user
-     * @return int
+     * @return int|null - the deletion date as unix timestamp, null if deletion is disabled
      */
-    protected function daysToDelete(User $user): int
+    protected function deletionTimestamp(User $user): ?int
     {
-        return TimeHelper::daysToDelete($user->created, (int)$this->loginregisterConfig['input_delete']);
+        return AccountCleanupHelper::deletionTimestamp(
+            (int)$user->created,
+            (int)$user->getUnformatted('fl_reminderdatetime'),
+            (int)($this->loginregisterConfig['input_remind'] ?? 0),
+            (int)($this->loginregisterConfig['input_delete'] ?? 0)
+        );
     }
 
     /**

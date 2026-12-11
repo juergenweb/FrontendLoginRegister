@@ -150,6 +150,26 @@ final class ActivationPageIntegrationTest extends IntegrationTestCase
         $this->assertSame(0, $this->wire('users')->get($userId)->id);
     }
 
+    public function testActivationLinkExpiresEvenIfTheReminderWasNeverSent(): void
+    {
+        $code = $this->newCode();
+        // registered 3 days ago, no reminder sent (fe rejected by the mail server):
+        // reminder due after 1 day, deletion 1 day later -> expired
+        $user = $this->createPendingUser($code);
+        $user->of(false);
+        $user->created = time() - 3 * 86400;
+        $this->wire('pages')->save($user, ['quiet' => true]);
+        $userId = $user->id;
+
+        $page = new ActivationPageHarness(true, $code, ['input_remind' => 1, 'input_delete' => 1]);
+        $page->render();
+
+        $this->assertFalse($page->isUserFound());
+        $this->assertSame(0, $page->actionCalls);
+        $this->wire('pages')->uncache($user);
+        $this->assertSame(0, $this->wire('users')->get($userId)->id);
+    }
+
     public function testActivationLinkWithinTheActivationPeriodStillShowsTheForm(): void
     {
         $code = $this->newCode();

@@ -445,19 +445,6 @@ class FrontendLoginRegisterPages extends Form
     }
 
     /**
-     * Convert the values of a text box to an array
-     * Each value has to be written on a new line
-     * Pure logic lives in FrontendLoginRegister\TextHelper (unit-tested there) - this
-     * method just delegates so existing callers/hooks keep working unchanged.
-     * @param string|null $textarea - the value of the textarea field
-     * @return array
-     */
-    protected function newLineToArray(string|null $textarea = null): array
-    {
-        return TextHelper::newLineToArray($textarea);
-    }
-
-    /**
      * Method to render a link to the login page
      * @return Link
      */

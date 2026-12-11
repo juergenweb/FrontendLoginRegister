@@ -11,9 +11,9 @@ use ProcessWire\User;
 
 /**
  * Integration coverage for CreatesVerificationLinks::createActivationLink(),
- * createNotRegisteredLink(), createCodeLink() and daysToDelete() against a real ProcessWire
+ * createNotRegisteredLink(), createCodeLink() and deletionTimestamp() against a real ProcessWire
  * instance - these all depend on the module's own system pages (fl_activationpage, ...) actually
- * existing, and daysToDelete() depends on real module configuration, neither of which a pure
+ * existing, and deletionTimestamp() depends on real user fields, neither of which a pure
  * unit test can exercise.
  */
 final class VerificationLinksIntegrationTest extends IntegrationTestCase
@@ -87,22 +87,30 @@ final class VerificationLinksIntegrationTest extends IntegrationTestCase
         $this->assertStringContainsString('deleteaccountcode=' . $code, $html);
     }
 
-    public function testDaysToDeleteReadsTheRealInputDeleteConfigValue(): void
+    public function testDeletionTimestampStartsAtTheStoredReminderDate(): void
     {
-        $config = $this->wire('modules')->getConfig('FrontendLoginRegister');
-        $inputDelete = (int)($config['input_delete'] ?? 0);
-
-        $registeredDaysAgo = 5;
+        $reminderSent = time() - 2 * 86400;
         $user = $this->createTestUser('flr-test-' . bin2hex(random_bytes(8)));
         $user->of(false);
-        $user->created = time() - ($registeredDaysAgo * 86400);
-        $user->save();
+        $user->created = time() - 10 * 86400;
+        $user->fl_reminderdatetime = $reminderSent;
+        $this->wire('pages')->save($user, ['quiet' => true]);
         $user->of(true);
 
         $harness = new CreatesVerificationLinksHarness();
-        $harness->loginregisterConfig = $config;
+        $harness->loginregisterConfig = ['input_remind' => 1, 'input_delete' => 3];
 
-        $this->assertSame($registeredDaysAgo + $inputDelete, $harness->callDaysToDelete($user));
+        $this->assertSame($reminderSent + 3 * 86400, $harness->callDeletionTimestamp($user));
+    }
+
+    public function testDeletionTimestampIsNullIfDeletionIsDisabled(): void
+    {
+        $user = $this->createTestUser('flr-test-' . bin2hex(random_bytes(8)));
+
+        $harness = new CreatesVerificationLinksHarness();
+        $harness->loginregisterConfig = ['input_remind' => 1, 'input_delete' => 0];
+
+        $this->assertNull($harness->callDeletionTimestamp($user));
     }
 
     private function createTestUser(string $activationCode): User

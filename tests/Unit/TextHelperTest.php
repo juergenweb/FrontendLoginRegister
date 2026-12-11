@@ -48,21 +48,10 @@ final class TextHelperTest extends TestCase
         ];
     }
 
-    #[DataProvider('newLineProvider')]
-    public function testNewLineToArraySplitsAndTrimsLines(?string $input, array $expected): void
+    public function testConvertUmlautsReturnsAStringForInvalidUtf8(): void
     {
-        $this->assertSame($expected, TextHelper::newLineToArray($input));
-    }
-
-    public static function newLineProvider(): array
-    {
-        return [
-            'null input yields a single empty entry' => [null, ['']],
-            'single line, no trailing newline' => ['foo', ['foo']],
-            'two lines' => ["foo\nbar", ['foo', 'bar']],
-            'surrounding whitespace on each line is trimmed' => ["  foo  \n  bar  ", ['foo', 'bar']],
-            'blank lines are preserved as empty strings' => ["foo\n\nbar", ['foo', '', 'bar']],
-        ];
+        // iconv() returns false for invalid UTF-8 - this must not end in a TypeError
+        $this->assertIsString(TextHelper::convertUmlauts("Stra\xC3\x28e"));
     }
 
     /*

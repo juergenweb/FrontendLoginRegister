@@ -95,4 +95,83 @@ final class DomHelperTest extends TestCase
             DomHelper::fragmentToHtml($dom)
         );
     }
+
+    /**
+     * Regression test: the HTML4 parser of libxml removed "</div>" inside the script
+     */
+    public function testInlineScriptsAreKeptUnchanged(): void
+    {
+        $html = '<div id="a">x</div><script type="text/javascript">if (a < b) { x = "</div>"; }</script><p>y</p>';
+
+        $this->assertSame($html, DomHelper::fragmentToHtml(DomHelper::loadFragment($html)));
+    }
+
+    public function testSeveralScriptsAreKeptInTheirOrder(): void
+    {
+        $html = '<script>var a = "<p>";</script><p>x</p><SCRIPT src="b.js"></SCRIPT>';
+
+        $this->assertSame($html, DomHelper::fragmentToHtml(DomHelper::loadFragment($html)));
+    }
+
+    public function testScriptsAppendedWithAppendHtmlAreKept(): void
+    {
+        $dom = DomHelper::loadFragment('<div id="target"></div>');
+        DomHelper::appendHtml($dom->getElementById('target'), '<script>x = "</span>";</script>');
+
+        $this->assertSame('<div id="target"><script>x = "</span>";</script></div>', DomHelper::fragmentToHtml($dom));
+    }
+
+    public function testInsertAfterSelectsPutsTheNotesBelowTheMarkup(): void
+    {
+        $html = '<form><select name="language"><option>de</option></select></form>';
+
+        $result = DomHelper::insertAfterSelects(
+            $html,
+            fn (string $name): string => '<input type="checkbox" name="mail_' . $name . '">',
+            'Notes'
+        );
+
+        $this->assertSame(
+            '<form><select name="language"><option>de</option></select>'
+            . '<div style="margin-top: 15px"><div><input type="checkbox" name="mail_language"></div></div>'
+            . '<p class="notes">Notes</p></form>',
+            $result
+        );
+    }
+
+    public function testInsertAfterSelectsHandlesEverySelect(): void
+    {
+        $html = '<select name="a"></select><span>x</span><select name="b"></select>';
+
+        $result = DomHelper::insertAfterSelects($html, fn (string $name): string => '<i>' . $name . '</i>', 'N');
+
+        $this->assertSame(
+            '<select name="a"></select><div style="margin-top: 15px"><div><i>a</i></div></div><p class="notes">N</p>'
+            . '<span>x</span>'
+            . '<select name="b"></select><div style="margin-top: 15px"><div><i>b</i></div></div><p class="notes">N</p>',
+            $result
+        );
+    }
+
+    /**
+     * Regression test: as value of createElement() an "&" was read as entity and cut the text
+     */
+    public function testInsertAfterSelectsKeepsAnAmpersandInTheNotes(): void
+    {
+        $result = DomHelper::insertAfterSelects('<select name="a"></select>', fn (string $name): string => '', 'Texts & mails <b>');
+
+        $this->assertStringContainsString('<p class="notes">Texts &amp; mails &lt;b&gt;</p>', $result);
+    }
+
+    public function testInsertAfterSelectsKeepsUmlautsAndScripts(): void
+    {
+        $html = '<label>Größe</label><select name="a"></select><script>x = "</div>";</script>';
+
+        $result = DomHelper::insertAfterSelects($html, fn (string $name): string => '<span>Übernehmen</span>', 'Hinweis ä');
+
+        $this->assertStringContainsString('<label>Größe</label>', $result);
+        $this->assertStringContainsString('<span>Übernehmen</span>', $result);
+        $this->assertStringContainsString('<p class="notes">Hinweis ä</p>', $result);
+        $this->assertStringEndsWith('<script>x = "</div>";</script>', $result);
+    }
 }

@@ -83,8 +83,10 @@ class ModuleConfigHelper
 
     /**
      * Fields of the user template which must never be written from a frontend form
+     * tfa_type holds the two-factor authentication method - otherwise 2FA could be switched off
+     * without the password, if this field ever ended up in a form.
      */
-    public const PROTECTED_USER_FIELDS = ['roles', 'admin_theme'];
+    public const PROTECTED_USER_FIELDS = ['roles', 'admin_theme', 'tfa_type'];
 
     /**
      * Check if a form value may be written to a user field

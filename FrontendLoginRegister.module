@@ -827,49 +827,19 @@ class FrontendLoginRegister extends WireData implements Module, ConfigurableModu
 
         // run only on this module
         if ($name == 'FrontendLoginRegister') {
-            // get all languages select
-            // load as UTF-8 fragment - otherwise umlauts would be mangled and saveHTML() would
-            // return a complete HTML document (doctype, html and body tags) inside the admin page
-            $dom = DomHelper::loadFragment($form);
-
-            foreach ($dom->getElementsByTagName('select') as $tag) {
-                // get the name attribute
-                $name = $tag->getAttribute('name');
-
-                // create the checkbox
-                $f = $event->wire('modules')->InputfieldCheckbox;
-                $f->name = 'mail_' . $name;
-                $f->attr('style', 'margin-right: 15px');
-                $f->label = $this->_('Import the text for the emails too if they are available in the given language.') . ' ';
-                $field = $f->render();
-
-                $wrapper = $dom->createElement('div');
-                $wrapper->setAttribute('style', 'margin-top: 15px');
-                $tag->parentNode->insertBefore($wrapper, $tag);
-
-                if ($tag->nextSibling === null) {
-                    $tag->parentNode->appendChild($wrapper);
-                } else {
-                    $tag->parentNode->insertBefore($wrapper, $tag->nextSibling);
-                }
-
-                $field_div = $dom->createElement('div');
-                $this->appendHTML($field_div, $field); // append the checkbox
-
-                $wrapper->append($field_div);
-
-                // add notes
-                $notes = $dom->createElement('p',
-                    $this->_('Please note: This will overwrite all of your previous entered texts for the emails in the given language.'));
-                $notes->setAttribute('class', 'notes');
-
-                if ($wrapper->nextSibling === null) {
-                    $wrapper->parentNode->appendChild($notes);
-                } else {
-                    $wrapper->parentNode->insertBefore($notes, $tag->nextSibling);
-                }
-            }
-            $form = DomHelper::fragmentToHtml($dom);
+            // add the checkbox and the notes after every languages select - DomHelper takes care
+            // of UTF-8 (umlauts), inline scripts and returns the fragment only
+            $form = DomHelper::insertAfterSelects(
+                $form,
+                function (string $selectName) use ($event): string {
+                    $f = $event->wire('modules')->InputfieldCheckbox;
+                    $f->name = 'mail_' . $selectName;
+                    $f->attr('style', 'margin-right: 15px');
+                    $f->label = $this->_('Import the text for the emails too if they are available in the given language.') . ' ';
+                    return $f->render();
+                },
+                $this->_('Please note: This will overwrite all of your previous entered texts for the emails in the given language.')
+            );
         }
 
         $event->return = $form;

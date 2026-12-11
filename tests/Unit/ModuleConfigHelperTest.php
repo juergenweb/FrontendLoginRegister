@@ -98,7 +98,7 @@ final class ModuleConfigHelperTest extends TestCase
 
     public static function writableUserFieldProvider(): array
     {
-        $templateFields = ['email', 'pass', 'roles', 'language', 'admin_theme', 'fl_activation', 'user_image', 'first_name'];
+        $templateFields = ['email', 'pass', 'roles', 'language', 'admin_theme', 'tfa_type', 'fl_activation', 'user_image', 'first_name'];
         return [
             'name' => ['name', $templateFields, true],
             'email' => ['email', $templateFields, true],
@@ -108,6 +108,7 @@ final class ModuleConfigHelperTest extends TestCase
             'profile image field' => ['user_image', $templateFields, true],
             'roles' => ['roles', $templateFields, false],
             'admin theme' => ['admin_theme', $templateFields, false],
+            'two-factor authentication method' => ['tfa_type', $templateFields, false],
             'module field' => ['fl_activation', $templateFields, false],
             'submit button' => ['submit', $templateFields, false],
             'privacy checkbox' => ['privacy', $templateFields, false],

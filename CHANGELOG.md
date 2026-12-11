@@ -442,3 +442,43 @@ The unlock form used the id "deletion-form" of the account deletion form, so bot
 Only the SHA-256 hash of the unlock code is stored now, the link in the mail contains the code itself. If the unlock mail is sent again (after the mail cooldown), a new code is created, because the code of the first mail is no longer known - the link of the first mail does not work anymore then. Unlock links sent before this update do not work anymore, a new one is sent with the next login attempt. The unlock page sends the header "Referrer-Policy: no-referrer" now.
 
 * **Removed: unused property UnlockAccountPage::$fl_unlockaccount**
+
+* **Fixed: not activated accounts were never deleted if the reminder mail failed**
+
+With reminders enabled, the deletion period of a not activated account started at the date the reminder mail was sent. This date is only stored if the mail has been sent successfully - so if the mail server rejected the address (typical for spam registrations), the account was never deleted, its activation link never expired, and the LazyCron job tried to send the reminder again every hour. If no reminder has been sent, the deletion period now starts at the date the reminder was due (registration date + reminder days). An account is still never deleted before its reminder was due.
+
+* **Fixed: numeric usernames were dropped by ArrayHelper::arrayKeysMulti()**
+
+PHP converts numeric string keys (fe the username "12345") to integers, and the method dropped all integer keys as list indexes. Now only the keys of lists are dropped, all other keys are returned as strings.
+
+* **Fixed: ArrayHelper::searchMultiArray() could return a single character or throw a TypeError**
+
+Rows which are no arrays are skipped now (on a string, the hash index returned a single character), and only string values are returned.
+
+* **Fixed: inline scripts were damaged on the translation import page**
+
+The HTML4 parser of libxml (DOMDocument::loadHTML()) damages inline scripts - fe a string "</div>" inside a script was removed. DomHelper now replaces script blocks by placeholders before parsing and puts them back unchanged afterward.
+
+* **Fixed: notes of the mail import checkbox at the wrong position, cut at an "&"**
+
+On the translation import page, the notes "Please note: This will overwrite..." were inserted between the language select and the checkbox instead of below the checkbox. Besides, the text was passed as value of createElement(), which reads an "&" as entity - a translation containing an "&" was cut. The markup is now inserted by the new method DomHelper::insertAfterSelects(), which adds the notes below the checkbox as text node.
+
+* **Security hardening: two-factor authentication field protected against frontend forms**
+
+The field "tfa_type" (two-factor authentication method) has been added to ModuleConfigHelper::PROTECTED_USER_FIELDS, so it can never be written from a frontend form. Before, it was only protected by being hidden in the field selection of the module configuration - if it ever ended up in a form, 2FA could have been switched off without the password.
+
+* **Fixed: redirect after login led to a page of the module**
+
+Only the login and the logout page were excluded from remembering the previously visited page. So after fe activating the account and logging in, "redirect to the previous page" led back to the activation page (without code), which redirected to the homepage at once. All pages of this module (templates with the prefix "fl_") are excluded now.
+
+* **Fixed: wrong deletion date in the reminder mail**
+
+The deletion date in the reminder mail was calculated as "today + days since registration + deletion days", which was always too late (fe 9 days instead of 3). It is now calculated with the same rules as the real deletion of the account (new method AccountCleanupHelper::deletionTimestamp()). If deletion is disabled, the placeholder stays empty. The unused method TimeHelper::daysToDelete() has been removed.
+
+* **Fixed: possible TypeError in TextHelper::convertUmlauts()**
+
+If iconv() cannot convert the text, it returns false, which caused a TypeError because of the string return type. The text is now returned without transliteration in this case.
+
+* **Removed: unused method newLineToArray()**
+
+TextHelper::newLineToArray() and its wrapper in FrontendLoginRegisterPages were not used anywhere and have been removed.
