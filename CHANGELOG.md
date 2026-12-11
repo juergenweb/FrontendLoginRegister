@@ -586,3 +586,9 @@ English: removed the doubled word "account account", "login into" is "log in to"
 * **Removed: unused session-based account lock in LoginPage**
 
 LoginPage::handleFailedLoginAttempt() locked an account only if a session entry with the submitted usernames/emails existed, but this entry was never written - neither by FrontendForms nor by this module - so the code was never executed. Accounts are locked by the failed-logins counter per account only (registerFailedLogin(), lockAccountAfterFailedLogins()), which also works across sessions. The method has been replaced by ajaxBodyAfterFailedLogin(), which only adds the body text again on Ajax submissions. LoginPage::arrayKeysMulti() and ArrayHelper::arrayKeysMulti(), which were only used there, have been removed. addLogFailedLoginAttempt() checks its conditions only once now.
+
+## [2.1.1] 2026-12-11
+
+* **Fixed: module could not be loaded on sites without Composer ("Class FrontendLoginRegister\InstallHelper not found")**
+
+The constructor included config/templatePages.php, which calls getAllClasses() and therefore InstallHelper, before the class folders (helpers, pages, traits) were registered with the ProcessWire class loader. The test suite did not notice this, because it always uses the Composer autoloader. The folders are registered at the beginning of the constructor now, and getAllClasses() reads the pages folder via __DIR__. The new unit test ModuleClassLoadingTest checks that the constructor registers the folders before it uses any class or includes a config file, and that every class file can be found by the ProcessWire class loader.

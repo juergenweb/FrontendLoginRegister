@@ -134,6 +134,14 @@ class FrontendLoginRegister extends WireData implements Module, ConfigurableModu
     {
         parent::__construct();
 
+        // register the class folders with the PW autoloader first - the constructor itself uses
+        // classes of these folders (fe InstallHelper inside getAllClasses(), called by
+        // config/templatePages.php), and without Composer this is the only autoloader
+        $this->wire('classLoader')->addNamespace($this->className(), __DIR__ . '/mails');
+        $this->wire('classLoader')->addNamespace($this->className(), __DIR__ . '/pages');
+        $this->wire('classLoader')->addNamespace($this->className(), __DIR__ . '/traits');
+        $this->wire('classLoader')->addNamespace($this->className(), __DIR__ . '/helpers');
+
         // set the current module version
         $this->version = $this->getModuleInfo()['version'];
 
@@ -181,11 +189,6 @@ class FrontendLoginRegister extends WireData implements Module, ConfigurableModu
         // templates and pages (template name as key and page properties as an associative array)
         include('config/templatePages.php');
 
-        //  Include all classes with PW autoload function
-        $this->wire('classLoader')->addNamespace($this->className(), __DIR__ . '/mails');
-        $this->wire('classLoader')->addNamespace($this->className(), __DIR__ . '/pages');
-        $this->wire('classLoader')->addNamespace($this->className(), __DIR__ . '/traits');
-        $this->wire('classLoader')->addNamespace($this->className(), __DIR__ . '/helpers');
     }
 
     /**
@@ -212,7 +215,7 @@ class FrontendLoginRegister extends WireData implements Module, ConfigurableModu
             'summary' => 'User login/registration component for ProcessWire using the FrontendForms module.',
             'author' => "Jürgen Kern",
             'href' => 'https://github.com/juergenweb/FrontendLoginRegister',
-            'version' => '2.1.0',
+            'version' => '2.1.1',
             'singular' => true,
             'autoload' => true,
             'requires' => ['PHP>=8.0.0', 'ProcessWire>=3.0.195', 'FrontendForms>=3.0.0', 'LazyCron'],
@@ -507,7 +510,7 @@ class FrontendLoginRegister extends WireData implements Module, ConfigurableModu
         // the folder is read only once per request - this method is called on every request
         // (templatePages.php) and on every call of a page method like LoginPage()
         if ($this->pageClasses === null) {
-            $files = wire('files')->find($this->wire('config')->paths->$this . 'pages',
+            $files = wire('files')->find(__DIR__ . '/pages',
                 ['recursive' => 0, 'extensions' => ['php']]);
             // exclude FrontendLoginRegisterPages, which is the parent class
             $this->pageClasses = InstallHelper::pageClassesFromFiles($files, 'FrontendLoginRegisterPages');
