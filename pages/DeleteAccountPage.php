@@ -282,4 +282,14 @@ class DeleteAccountPage extends FrontendLoginRegisterPages
         // render the form on the frontend
         return $content . parent::render();
     }
+
+    /**
+     * Only the hash of the deletion code is stored in the database
+     * @param string $code
+     * @return string
+     */
+    protected function storedCodeValue(string $code): string
+    {
+        return TextHelper::hashCode($code);
+    }
 }

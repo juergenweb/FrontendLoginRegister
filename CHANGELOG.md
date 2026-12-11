@@ -482,3 +482,87 @@ If iconv() cannot convert the text, it returns false, which caused a TypeError b
 * **Removed: unused method newLineToArray()**
 
 TextHelper::newLineToArray() and its wrapper in FrontendLoginRegisterPages were not used anywhere and have been removed.
+
+* **Improved: the "pages" folder is read only once per request**
+
+config/templatePages.php called getAllClasses() once per page, and every call read the "pages" folder again - 10 times on every request, because the module is autoloaded. The result is now cached, and only PHP files are used (new method InstallHelper::pageClassesFromFiles()).
+
+* **Fixed: noindex pages were listed in the sitemap**
+
+The registration, login and "request login data" pages were marked as noindex, but also included in the SeoMaestro sitemap, which search engines report as an error. All pages of the module are excluded from the sitemap now (new installations only).
+
+* **Security: the deletion code is stored as a hash**
+
+Like the recovery and unlock codes, only a SHA-256 hash of the account deletion code is stored in the database now, so a deletion link cannot be created from a database dump. The activation code stays as it is, because the reminder mails create the activation link from the stored code.
+
+* **Fixed: wrong and outdated texts in the config files**
+
+The description of the page "Create new login data" described the request page, the logout page description contained a grammar mistake, and the field descriptions did not mention that some codes are stored as a hash. Existing translations of these texts have to be updated. Already installed fields keep their old descriptions.
+
+* **Fixed: the password confirmation could be left empty on registration**
+
+The confirmation field was only required together with an "oldpass" field, which does not exist on the registration form, and the "equals" rule is skipped for empty values. So a registration with an empty confirmation was accepted. The confirmation is required on the registration form now.
+
+* **Fixed: changing the e-mail address on the profile page forced a new password**
+
+The new password and its confirmation were required as soon as the old password was entered. Since the old password is also needed to change the e-mail address or the username, users had to set a new password for that too. The new password is optional now, the confirmation is required if a new password has been entered, and the old password is still required for a new password.
+
+* **Fixed: a deleted or unsupported field broke the registration and profile page**
+
+A field selected in the module configuration which has been deleted afterwards, or a field type without a matching FrontendForms class, ended in a TypeError. Such fields are skipped now and a message is written to the log "form-fields".
+
+* **Fixed: language not restored if building a cron mail failed**
+
+sendReminderMail() and sendDeletionConfirmationMail() switch to the language of the recipient. If building the mail threw an exception, the language was not switched back. Both use try/finally now.
+
+* **Removed: unused method createTfa()**
+
+There is no field named "tfa", and "tfa_type" cannot be selected in the module configuration, so this method was never called.
+
+* **Updated: German translations of the changed config texts**
+
+The German translations of the changed page and field descriptions (config/templatePages.php, config/userFields.php) have been updated in languages/de.csv and in the RockLanguage files. A new unit test (ConfigTranslationsTest) checks that every translatable text of the config files has a German translation in both places.
+
+* **Fixed: the frontend script was never cached**
+
+The version in the query string of the frontend script contained the current time, so the script was loaded again on every page view. The version is now the module version plus the modification time of the file. The minified file (frontendloginregister-frontend.min.js) is loaded now if it exists - before, it was never used.
+
+* **Fixed: assets inserted at every "</body>" and "</head>"**
+
+If a page contained "</body>" or "</head>" in its content (fe in a code example or a textarea), the script and the stylesheet were inserted there too. Now the stylesheet is inserted only before the first "</head>" and the script only before the last "</body>" - the page content always lies between them (new class AssetHelper).
+
+* **Fixed: deletion hint in the module configuration**
+
+The hint "an unverified user account will be deleted X day(s) after the registration" was shown with an empty number of days if the deletion was disabled when the page was loaded. The backend script also replaced document.onreadystatechange (and so the handler of another script) and defined global functions. It has been rewritten: it uses addEventListener, has no globals, and updates the texts on page load and while typing.
+
+* **Fixed: image preview with "remove" or "clear" in the field name**
+
+removePreview() and removeImageTag() replaced the first occurrence of "remove"/"clear" in the id instead of its ending, so the preview did not react if the form id or the field name contained one of these words.
+
+* **Added: JavaScript tests**
+
+The JavaScript files are tested with Node's own test runner (tests/js, no npm packages needed). The tests run as part of "composer test" if Node.js is installed, otherwise they are skipped.
+
+* **Changed: the JavaScript functions are in their own namespace**
+
+The frontend functions showPreview(), removePreview() and removeImageTag() are no longer global functions, but members of the namespace object window.FrontendLoginRegister (fe FrontendLoginRegister.showPreview(event)). The inline event handlers of the profile image upload have been changed accordingly. The backend script adds no global names at all. If you call one of these functions in your own templates, use the new names.
+
+* **Fixed: unverified accounts were never deleted if the deletion mail failed**
+
+deleteUnverifiedUser() deleted an account only if the deletion confirmation mail could be sent. For an address the mail server rejects (fe a typo during the registration), the account was never deleted, and sending was tried again every hour. The account is deleted now in any case, and a failed mail is written to the log "account-cleanup".
+
+* **Fixed: an error with one user stopped the whole cron job**
+
+remindAccount() and deleteAccount() processed all users without error handling. An exception (fe an SMTP timeout) stopped the job for all following users and ended up in the request of the visitor who triggered LazyCron. Every user is processed separately now (new methods remindUsers() and deleteUsers()), and errors are written to the log "account-cleanup".
+
+* **Fixed: remindUser() changed the language of the request**
+
+remindUser() switched the language (including the locale) to the language of the reminded user for the rest of the request. This was not necessary, because sendReminderMail() switches the language itself and switches it back afterward.
+
+* **Fixed: unsuitable pages in the "Redirection" setting**
+
+The pages offered as redirect target after login contained unpublished pages and the 404 page, which end on a 404 page for normal users. They are excluded now (new method redirectPagesSelector()).
+
+* **Fixed: template file not deleted during uninstallation**
+
+uninstallTemplatesAndPages() built the file name from the template object. If the template did not exist anymore (fe after an aborted uninstallation), the file "templates/.php" was checked instead of the template file, so the file was left behind (new method deleteTemplateFile()).

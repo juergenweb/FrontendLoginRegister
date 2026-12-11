@@ -91,4 +91,31 @@ final class InstallHelperTest extends TestCase
     {
         $this->assertNull(InstallHelper::removeShowField(['showFields' => ['name']], 'fl_activationdatetime'));
     }
+
+    public function testPageClassesFromFilesMapsTemplateNamesToClassNames(): void
+    {
+        $files = ['/site/modules/FrontendLoginRegister/pages/LoginPage.php', '/x/pages/RecoveryLogindataPage.php'];
+
+        $this->assertSame(
+            ['fl_loginpage' => 'LoginPage', 'fl_recoverylogindatapage' => 'RecoveryLogindataPage'],
+            InstallHelper::pageClassesFromFiles($files, 'FrontendLoginRegisterPages')
+        );
+    }
+
+    public function testPageClassesFromFilesSkipsTheBaseClassAndNonPhpFiles(): void
+    {
+        $files = [
+            '/x/pages/FrontendLoginRegisterPages.php',
+            '/x/pages/README.md',
+            '/x/pages/LoginPage.php.bak',
+            '/x/pages/.DS_Store',
+            '/x/pages/Login-Page old.php',
+            '/x/pages/LogoutPage.php',
+        ];
+
+        $this->assertSame(
+            ['fl_logoutpage' => 'LogoutPage'],
+            InstallHelper::pageClassesFromFiles($files, 'FrontendLoginRegisterPages')
+        );
+    }
 }

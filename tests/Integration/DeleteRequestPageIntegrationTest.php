@@ -8,6 +8,7 @@ require_once __DIR__ . '/bootstrap.php';
 require_once __DIR__ . '/DeleteRequestPageHarness.php';
 
 use FrontendLoginRegister\DeleteRequestPage;
+use FrontendLoginRegister\TextHelper;
 use ProcessWire\HookEvent;
 use ProcessWire\User;
 use RuntimeException;
@@ -144,6 +145,24 @@ final class DeleteRequestPageIntegrationTest extends IntegrationTestCase
         $fresh = $this->reloadUser($user);
         $this->assertNotSame('', (string)$fresh->getUnformatted('fl_deleteaccount'));
         $this->assertNotEmpty($fresh->getUnformatted('fl_deleteaccountdatetime'));
+    }
+
+    public function testOnlyTheHashOfTheDeletionCodeIsStored(): void
+    {
+        $user = $this->createUser();
+        $body = '';
+        $this->hookIds[] = wire()->addHookBefore('WireMail::send', function (HookEvent $event) use (&$body) {
+            $body = (string)$event->object->bodyHTML;
+            $event->replace = true;
+            $event->return = 1;
+        });
+
+        $this->assertTrue((new DeleteRequestPageHarness())->callSendDeletionLink($user));
+
+        $this->assertSame(1, preg_match('/deleteaccountcode=([^"&\s<]+)/', $body, $matches));
+        $stored = (string)$this->reloadUser($user)->getUnformatted('fl_deleteaccount');
+        $this->assertNotSame($matches[1], $stored);
+        $this->assertSame(TextHelper::hashCode($matches[1]), $stored);
     }
 
     public function testDeletionCodeIsRemovedAgainWhenTheMailFails(): void

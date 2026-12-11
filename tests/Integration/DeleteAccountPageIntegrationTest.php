@@ -8,6 +8,7 @@ require_once __DIR__ . '/bootstrap.php';
 require_once __DIR__ . '/DeleteAccountPageHarness.php';
 
 use FrontendLoginRegister\DeleteAccountPage;
+use FrontendLoginRegister\TextHelper;
 use ProcessWire\Page;
 use ProcessWire\User;
 
@@ -95,6 +96,21 @@ final class DeleteAccountPageIntegrationTest extends IntegrationTestCase
         $this->assertTrue($this->userExists($victim));
         $this->assertTrue($this->userExists($attacker));
         $this->assertStringNotContainsString('<form', $markup);
+    }
+
+    public function testTheStoredHashCannotBeUsedAsDeletionCode(): void
+    {
+        $code = $this->newCode();
+        $user = $this->createUserWithDeletionCode($code);
+        $this->loginAs($user);
+
+        // someone who can read the database only knows the hash, not the code itself
+        $page = new DeleteAccountPageHarness(TextHelper::hashCode($code));
+        $this->assertFalse($page->isDeletionAllowed());
+
+        $page->simulateSubmission()->render();
+
+        $this->assertTrue($this->userExists($user));
     }
 
     public function testSubmissionWithAnUnknownCodeDeletesNothing(): void
@@ -250,7 +266,7 @@ final class DeleteAccountPageIntegrationTest extends IntegrationTestCase
         if ($superuser) {
             $user->addRole($this->wire('roles')->get('superuser'));
         }
-        $user->fl_deleteaccount = $code;
+        $user->fl_deleteaccount = TextHelper::hashCode($code);
         $user->fl_deleteaccountdatetime = $codeCreated ?? time();
         $user->save();
         $this->createdUsers[] = $user;

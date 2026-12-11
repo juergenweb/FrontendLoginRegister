@@ -80,4 +80,28 @@ class InstallHelper
         ));
         return $config;
     }
+
+    /**
+     * Get the page classes from a list of files of the "pages" folder
+     * Only PHP files are used, the parent class is excluded.
+     * @param array $files - the paths of the files
+     * @param string $baseClass - the name of the parent class, which is not a page class
+     * @return array - template name as key (fe "fl_loginpage") and class name as value (fe "LoginPage")
+     */
+    public static function pageClassesFromFiles(array $files, string $baseClass): array
+    {
+        $classes = [];
+        foreach ($files as $file) {
+            $file = (string)$file;
+            if (strtolower(pathinfo($file, PATHINFO_EXTENSION)) !== 'php') {
+                continue; // fe README files or backups like "LoginPage.php.bak"
+            }
+            $className = pathinfo($file, PATHINFO_FILENAME);
+            if ($className === $baseClass || !preg_match('/^[A-Za-z_][A-Za-z0-9_]*$/', $className)) {
+                continue;
+            }
+            $classes['fl_' . strtolower($className)] = $className;
+        }
+        return $classes;
+    }
 }

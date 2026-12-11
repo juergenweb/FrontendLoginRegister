@@ -12,39 +12,42 @@ namespace FrontendLoginRegister;
  * Created: 06.07.2022
  */
 
+// read the page classes only once
+$pageClasses = $this->getAllClasses();
+
 $this->templatePages = [
     'fl_registerpage' => [
         'title' => $this->_('Registration'),
         'body' => '',
         'description' => $this->_('Register for an account and get access to non-public pages. It is free.'),
         'priority' => '0.1',
-        'sitemap' => 1,
+        'sitemap' => 0, // all pages are noindex, so they must not be listed in the sitemap
         'noFollow' => 1,
         'noIndex' => 1,
         'roles' => ['guest','registered'],
-        'className' => $this->getAllClasses()['fl_registerpage']
+        'className' => $pageClasses['fl_registerpage']
     ],
     'fl_loginpage' => [
         'title' => $this->_('Login'),
         'body' => '',
         'description' => $this->_('On this site you can login, if you have signed up for an account.'),
         'priority' => '0.1',
-        'sitemap' => 1,
+        'sitemap' => 0, // all pages are noindex, so they must not be listed in the sitemap
         'noFollow' => 1,
         'noIndex' => 1,
         'roles' => ['guest','registered'],
-        'className' => $this->getAllClasses()['fl_loginpage']
+        'className' => $pageClasses['fl_loginpage']
     ],
     'fl_logoutpage' => [
         'title' => $this->_('Logout'),
         'body' => '',
-        'description' => $this->_('This is the logout page to left the private area if you are logged in.'),
+        'description' => $this->_('This is the logout page to leave the private area if you are logged in.'),
         'priority' => '0.1',
         'sitemap' => 0,
         'noFollow' => 1,
         'noIndex' => 1,
         'roles' => ['registered'],
-        'className' => $this->getAllClasses()['fl_logoutpage']
+        'className' => $pageClasses['fl_logoutpage']
     ],
     'fl_profilepage' => [
         'title' => $this->_('Profile'),
@@ -55,30 +58,30 @@ $this->templatePages = [
         'noFollow' => 1,
         'noIndex' => 1,
         'roles' => ['registered'],
-        'className' => $this->getAllClasses()['fl_profilepage']
+        'className' => $pageClasses['fl_profilepage']
     ],
     'fl_forgotlogindatapage' => [
         'title' => $this->_('Request your login data'),
         'body' => '',
         'description' => $this->_('If you have forgotten your login data, please enter your email address and you will get an email to reset your login data.'),
         'priority' => '0.1',
-        'sitemap' => 1,
+        'sitemap' => 0, // all pages are noindex, so they must not be listed in the sitemap
         'noFollow' => 1,
         'noIndex' => 1,
         'roles' => ['guest','registered'],
-        'className' => $this->getAllClasses()['fl_forgotlogindatapage']
+        'className' => $pageClasses['fl_forgotlogindatapage']
     ],
     'fl_recoverylogindatapage' => [
         'title' => $this->_('Create new login data'),
         'body' => '',
-        'description' => $this->_('If you have forgotten your login data you can request on this page for an email to get a link to create the new login data.'),
+        'description' => $this->_('On this page you can create new login data with the link you have received by email.'),
         'priority' => '0.1',
         'sitemap' => 0,
         'noFollow' => 1,
         'noIndex' => 1,
         'status' => 'hidden',
         'roles' => ['guest','registered'],
-        'className' => $this->getAllClasses()['fl_recoverylogindatapage']
+        'className' => $pageClasses['fl_recoverylogindatapage']
     ],
     'fl_activationpage' => [
         'title' => $this->_('Account activation'),
@@ -90,7 +93,7 @@ $this->templatePages = [
         'noIndex' => 1,
         'status' => 'hidden',
         'roles' => ['guest','registered'],
-        'className' => $this->getAllClasses()['fl_activationpage']
+        'className' => $pageClasses['fl_activationpage']
     ],
     'fl_deleterequestpage' => [
         'title' => $this->_('Account deletion'),
@@ -101,7 +104,7 @@ $this->templatePages = [
         'noFollow' => 1,
         'noIndex' => 1,
         'roles' => ['registered'],
-        'className' => $this->getAllClasses()['fl_deleterequestpage']
+        'className' => $pageClasses['fl_deleterequestpage']
     ],
     'fl_deleteaccountpage' => [
         'title' => $this->_('Account deletion confirmation'),
@@ -113,7 +116,7 @@ $this->templatePages = [
         'noIndex' => 1,
         'status' => 'hidden',
         'roles' => ['registered'],
-        'className' => $this->getAllClasses()['fl_deleteaccountpage']
+        'className' => $pageClasses['fl_deleteaccountpage']
     ],
     'fl_unlockaccountpage' => [
         'title' => $this->_('Unlock your account'),
@@ -125,6 +128,6 @@ $this->templatePages = [
         'noIndex' => 1,
         'status' => 'hidden',
         'roles' => ['guest','registered'],
-        'className' => $this->getAllClasses()['fl_unlockaccountpage']
+        'className' => $pageClasses['fl_unlockaccountpage']
     ]
 ];

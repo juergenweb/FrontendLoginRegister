@@ -117,7 +117,12 @@ contains no JQuery - pure JavaScript
     function removePreview(checkbox) {
 
         let id = checkbox.id;
-        let image_id = id.replace("remove", "preview");
+        // replace only the end of the id - "remove" could also be part of the form id or the
+        // field name (fe a field called "remove_image")
+        let image_id = id.replace(/remove$/, "preview");
+        if (image_id === id) {
+            return;
+        }
         let preview = document.getElementById(image_id);
 
         if (preview) {
@@ -136,7 +141,12 @@ contains no JQuery - pure JavaScript
      */
     function removeImageTag(event) {
         let id = event.id;
-        let preview_wrapper_id = id.replace("clear", "preview");
+        // replace only the end of the id - "clear" could also be part of the form id or the
+        // field name (fe a field called "clear_photo")
+        let preview_wrapper_id = id.replace(/clear$/, "preview");
+        if (preview_wrapper_id === id) {
+            return;
+        }
         let preview_wrapper = document.getElementById(preview_wrapper_id);
         if (!preview_wrapper) {
             return;
@@ -310,12 +320,14 @@ contains no JQuery - pure JavaScript
         watchForExpirationCountdown();
     }
 
-    // exposed on window because these are called from inline onchange="" /
-    // onclick="" HTML attributes (see InputFile.php and the profile image
-    // upload markup), which can only reach global functions - escapeHTML()
-    // is used only internally and deliberately stays private.
-    window.showPreview = showPreview;
-    window.removePreview = removePreview;
-    window.removeImageTag = removeImageTag;
+    // The functions are called from inline onchange="" / onclick="" HTML attributes of the
+    // profile image upload markup, which can only reach global names. So they are exposed in
+    // one single namespace object (window.FrontendLoginRegister) instead of as separate global
+    // functions, fe onchange="FrontendLoginRegister.showPreview(event);". escapeHTML() and all
+    // other functions are used only internally and deliberately stay private.
+    const namespace = window.FrontendLoginRegister = window.FrontendLoginRegister || {};
+    namespace.showPreview = showPreview;
+    namespace.removePreview = removePreview;
+    namespace.removeImageTag = removeImageTag;
 
 })();

@@ -6,7 +6,7 @@ namespace FrontendLoginRegister;
 
 /*
  * Trait bundling the form-field factory concern: creating the individual login/register/profile
- * form fields (password, email, username, language, TFA) and generically creating a FrontendForms
+ * form fields (password, email, username, language) and generically creating a FrontendForms
  * field from a ProcessWire Fieldtype for the dynamically configurable extra fields.
  *
  * Created by Jürgen K.
@@ -21,13 +21,13 @@ use FrontendForms\FieldsetOpen;
 use FrontendForms\Form;
 use FrontendForms\InputFields;
 use FrontendForms\InputPassword;
-use FrontendForms\InputRadioMultiple;
 use FrontendForms\Language;
 use FrontendForms\Password;
 use FrontendForms\PasswordConfirmation;
 use FrontendForms\Username;
 use ProcessWire\Field;
 use ProcessWire\WireException;
+use ProcessWire\WireLog;
 use ProcessWire\WirePermissionException;
 
 trait BuildsFormFields
@@ -89,9 +89,10 @@ trait BuildsFormFields
             // new password
             $newPass = new InputPassword('pass');
             $newPass->setLabel($this->_('New password'));
-            $newPass->removeRule('required'); // will be replaced by requiredWith afterwards
-            $newPass->setRule('requiredWith',
-                $this->getID() . '-oldpass')->setCustomFieldName($this->_('New password'));
+            // optional: the old password field is also used to confirm a change of the e-mail
+            // address or the username, which must not force the user to set a new password
+            $newPass->removeRule('required');
+            $newPass->setCustomFieldName($this->_('New password'));
             $newPass->showPasswordToggle();
             $newPass->showPasswordRequirements();
             $this->add($newPass);
@@ -107,8 +108,13 @@ trait BuildsFormFields
         // password confirmation
         $confirm_id = $this->getID() . '-pass';
         $passConfirm = new PasswordConfirmation('pass-confirm', $confirm_id);
-        $passConfirm->removeRule('required'); // will be replaced by requiredWith afterwards
-        $passConfirm->setRule('requiredWith', $this->getID() . '-oldpass');
+        if ($type == 'input_profile') {
+            // only required if a new password has been entered
+            $passConfirm->removeRule('required');
+            $passConfirm->setRule('requiredWith', $confirm_id);
+        }
+        // on the registration form the confirmation stays required - before, it was only required
+        // together with an "oldpass" field, which does not exist there, so it could be left empty
         $passConfirm->showPasswordToggle();
         $this->add($passConfirm);
         // create the fieldset end
@@ -177,26 +183,6 @@ trait BuildsFormFields
     }
 
     /**
-     * Create Tfa input field
-     * Currently only TfaEmail is supported as a value ('Email' => 'TfaEmail'); the field itself
-     * is always built here, ready for additional TFA providers to add their own option later.
-     * @return void
-     * @throws WireException
-     * @throws Exception
-     */
-    protected function createTfa(): void
-    {
-        $tfa = new InputRadioMultiple('tfa');
-        $tfa->setLabel($this->_('TFA'));
-        $tfa->addOption('none', '0');
-        $tfa->addOption('Email', 'TfaEmail');
-        if ($this->wire('user')->isLoggedIn()) {
-            $tfa->setAttribute('value', $this->wire('user')->tfa_type);
-        }
-        $this->add($tfa);
-    }
-
-    /**
      * Create and/or add form fields to the form
      * @param string $needle - the name of the input fields should contain this word at the end
      * @param Form $form - the form element where the fields should be added
@@ -210,9 +196,12 @@ trait BuildsFormFields
         $fields = $this->getFormFieldsSelected($needle);
 
         // These fields should not be created with the createFormField method because we create them manually
-        $noCreation = ['pass', 'email', 'language', 'tfa', 'username'];
+        $noCreation = ['pass', 'email', 'language', 'username'];
 
         foreach ($fields as $field) {
+            if ($field === null) {
+                continue; // a deleted field (logged in getFormFieldsSelected())
+            }
             if ($field->name == 'title') {
                 $name = 'username';
             } else {
@@ -222,9 +211,28 @@ trait BuildsFormFields
                 $methodName = 'create' . ucfirst($name);
                 $this->$methodName($needle);
             } else {
-                $form->add($this->createFormField($field));
+                $formField = $this->createFormField($field);
+                if ($formField === null) {
+                    // a field type without a matching FrontendForms class - adding null would
+                    // end in a TypeError and make the whole page fail
+                    $this->logSkippedFormField('The field "' . $field->name . '" (' . $field->type
+                        . ') cannot be used in a frontend form and has been skipped.');
+                    continue;
+                }
+                $form->add($formField);
             }
         }
+    }
+
+    /**
+     * Write a log entry for a form field which has been skipped
+     * @param string $message
+     * @return void
+     */
+    protected function logSkippedFormField(string $message): void
+    {
+        $log = new WireLog();
+        $log->save('form-fields', $message);
     }
 
     /**
@@ -240,7 +248,14 @@ trait BuildsFormFields
         $formFields = [];
         if ($fields) {
             foreach ($fields as $fieldId) {
-                $formFields[] = $this->wire('fields')->get($fieldId);
+                $field = $this->wire('fields')->get($fieldId);
+                if (!$field) {
+                    // the field has been deleted after it was selected in the module configuration
+                    $this->logSkippedFormField('The field with the ID ' . $fieldId . ' selected in "' . $fieldName
+                        . '" does not exist anymore and has been skipped.');
+                    continue;
+                }
+                $formFields[] = $field;
             }
         }
         return $formFields; // returns an array of field objects
@@ -286,7 +301,7 @@ trait BuildsFormFields
 
                 // add JavaScript onchange attribute for the image preview to the field
                 $on_change = $field->getAttribute('onchange');
-                $field->setAttribute('onchange', 'showPreview(event);' . $on_change);
+                $field->setAttribute('onchange', 'FrontendLoginRegister.showPreview(event);' . $on_change);
                 $preview = $this->createProfileImagePreview($field->getAttribute('name'));
                 // Prepend to the field's outer wrapper, not the field itself: $field->prepend()
                 // would insert the preview markup (image thumbnail + "remove image" checkbox)

@@ -10,9 +10,11 @@ require_once __DIR__ . '/AccountCleanupHarness.php';
 use FrontendLoginRegister\AccountCleanupHelper;
 use FrontendLoginRegister\FrontendLoginRegisterPages;
 use ProcessWire\HookEvent;
+use ProcessWire\Page;
 use ProcessWire\User;
 use ReflectionMethod;
 use ReflectionProperty;
+use RuntimeException;
 
 use function ProcessWire\wire;
 
@@ -163,6 +165,121 @@ final class AccountCleanupIntegrationTest extends IntegrationTestCase
 
     /*
     |--------------------------------------------------------------------------
+    | Bug: unverified accounts were never deleted if the mail could not be sent
+    |--------------------------------------------------------------------------
+    */
+
+    public function testAnUnverifiedAccountIsDeletedEvenIfTheMailCannotBeSent(): void
+    {
+        $user = $this->createTestUser('flr-test-' . bin2hex(random_bytes(8)), 0);
+        $this->hookIds[] = wire()->addHookBefore('WireMail::send', function (HookEvent $event) {
+            $event->replace = true;
+            $event->return = 0; // fe the mail server rejects the address
+        });
+
+        $this->assertTrue($this->invokeModuleMethod('deleteUnverifiedUser', $user));
+        $this->assertSame(0, $this->reloadUser($user)->id);
+    }
+
+    public function testAnUnverifiedAccountIsDeletedEvenIfTheMailModuleThrows(): void
+    {
+        $user = $this->createTestUser('flr-test-' . bin2hex(random_bytes(8)), 0);
+        $this->hookIds[] = wire()->addHookBefore('WireMail::send', function (HookEvent $event) {
+            throw new RuntimeException('flr test: SMTP timeout');
+        });
+
+        $this->assertTrue($this->invokeModuleMethod('deleteUnverifiedUser', $user));
+        $this->assertSame(0, $this->reloadUser($user)->id);
+    }
+
+    /*
+    |--------------------------------------------------------------------------
+    | Bug: an error with one user stopped the whole cron job
+    |--------------------------------------------------------------------------
+    */
+
+    public function testAFailingReminderDoesNotStopTheOtherReminders(): void
+    {
+        $failing = $this->createDueTestUser();
+        $other = $this->createDueTestUser();
+        $this->sentMails = 0;
+        $this->hookIds[] = wire()->addHookBefore('WireMail::send', function (HookEvent $event) use ($failing) {
+            $to = (array)$event->object->to;
+            if (in_array($failing->email, array_merge(array_keys($to), array_values($to)), true)) {
+                throw new RuntimeException('flr test: SMTP timeout');
+            }
+            $this->sentMails++;
+            $event->replace = true;
+            $event->return = 1;
+        });
+
+        $reminded = $this->invokeModuleMethod('remindUsers', [$failing, $other], 1);
+
+        if ($this->sentMails === 0) {
+            $this->markTestSkipped('The configured mail module does not go through the hookable WireMail::send().');
+        }
+        $this->assertSame(1, $reminded);
+        $this->assertGreaterThan(0, (int)$this->reloadUser($other)->getUnformatted('fl_reminderdatetime'));
+        $this->assertSame(0, (int)$this->reloadUser($failing)->getUnformatted('fl_reminderdatetime'));
+    }
+
+    public function testAFailingDeletionDoesNotStopTheOtherDeletions(): void
+    {
+        $failing = $this->createDueTestUser();
+        $other = $this->createDueTestUser();
+        $this->interceptMails();
+        $this->hookIds[] = wire()->addHookBefore('Pages::delete', function (HookEvent $event) use ($failing) {
+            if ((int)$event->arguments(0)->id === (int)$failing->id) {
+                throw new RuntimeException('flr test: deletion failed');
+            }
+        });
+
+        $deleted = $this->invokeModuleMethod('deleteUsers', [$failing, $other], 0, 1);
+
+        $this->assertSame(1, $deleted);
+        $this->assertSame(0, $this->reloadUser($other)->id);
+        $this->assertSame((int)$failing->id, (int)$this->reloadUser($failing)->id);
+    }
+
+    /*
+    |--------------------------------------------------------------------------
+    | Bug: remindUser() changed the language for the rest of the request
+    |--------------------------------------------------------------------------
+    */
+
+    public function testRemindUserKeepsTheLanguageAndLocaleOfTheRequest(): void
+    {
+        if (!$this->wire('languages')) {
+            $this->markTestSkipped('LanguageSupport is not installed.');
+        }
+        $otherLanguage = null;
+        foreach ($this->wire('languages') as $language) {
+            if (!$language->isDefault()) {
+                $otherLanguage = $language;
+                break;
+            }
+        }
+        if (!$otherLanguage) {
+            $this->markTestSkipped('No second language is installed.');
+        }
+        $user = $this->createTestUser('flr-test-' . bin2hex(random_bytes(8)), 0);
+        $user->of(false);
+        $user->language = $otherLanguage;
+        $user->save('language');
+        $user->of(true);
+
+        $languageBefore = (int)$this->wire('user')->language->id;
+        $localeBefore = setlocale(LC_ALL, 0);
+        $this->interceptMails();
+
+        $this->invokeModuleMethod('remindUser', $user);
+
+        $this->assertSame($languageBefore, (int)$this->wire('user')->language->id);
+        $this->assertSame($localeBefore, setlocale(LC_ALL, 0));
+    }
+
+    /*
+    |--------------------------------------------------------------------------
     | Helpers
     |--------------------------------------------------------------------------
     */
@@ -195,17 +312,35 @@ final class AccountCleanupIntegrationTest extends IntegrationTestCase
         return $user;
     }
 
-    private function reloadUser(User $user): User
+    /**
+     * Load the user again from the database
+     * Returns a NullPage (id 0) if the user has been deleted.
+     */
+    private function reloadUser(User $user): Page
     {
         $this->wire('pages')->uncacheAll();
         return $this->wire('users')->get((int)$user->id);
     }
 
-    private function invokeModuleMethod(string $methodName, User $user): mixed
+    private function invokeModuleMethod(string $methodName, mixed ...$arguments): mixed
     {
         $module = $this->wire('modules')->get('FrontendLoginRegister');
         $method = new ReflectionMethod($module, $methodName);
-        return $method->invoke($module, $user);
+        $method->setAccessible(true);
+        return $method->invoke($module, ...$arguments);
+    }
+
+    /**
+     * Create an unverified test user registered 10 days ago, without a sent reminder
+     */
+    private function createDueTestUser(): User
+    {
+        $user = $this->createTestUser('flr-test-' . bin2hex(random_bytes(8)), 0);
+        $user->of(false);
+        $user->created = time() - 10 * 86400;
+        $this->wire('pages')->save($user, ['quiet' => true]);
+        $user->of(true);
+        return $user;
     }
 
     /**

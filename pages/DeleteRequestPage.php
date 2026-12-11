@@ -224,7 +224,8 @@ class DeleteRequestPage extends FrontendLoginRegisterPages
         $deleteCode = $this->createQueryCode(); // create the deletion code
 
         $targetUser->of(false);
-        $targetUser->fl_deleteaccount = $deleteCode; // save the code in the db
+        // only the hash of the code is stored, the plain code is sent by mail only
+        $targetUser->fl_deleteaccount = TextHelper::hashCode($deleteCode);
         $targetUser->fl_deleteaccountdatetime = time(); // save the datetime string in the db
         $saved = (bool)$targetUser->save();
         $targetUser->of(true);

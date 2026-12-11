@@ -101,57 +101,59 @@ trait SendsLocalizedMail
             $this->user->setLanguage($this->stored_user_lang);
         }
 
-        // add placeholders !!important!!
-        $this->createGeneralPlaceholders();
+        try {
+            // add placeholders !!important!!
+            $this->createGeneralPlaceholders();
 
-        // same rules as the real deletion of the account (AccountCleanupHelper::isDeletionDue())
-        $date_to_delete_ts = $this->deletionTimestamp($user);
+            // same rules as the real deletion of the account (AccountCleanupHelper::isDeletionDue())
+            $date_to_delete_ts = $this->deletionTimestamp($user);
 
-        // create placeholder variables
+            // create placeholder variables
 
-        // 1) registration date
-        $this->setMailPlaceholder('registrationdate',
-            $this->wire('datetime')->date($this->getDateFormat($user), $user->created));
+            // 1) registration date
+            $this->setMailPlaceholder('registrationdate',
+                $this->wire('datetime')->date($this->getDateFormat($user), $user->created));
 
-        // 2) deletion date
-        // empty if the deletion of unverified accounts is disabled
-        $this->setMailPlaceholder('deletedate', ($date_to_delete_ts === null) ? ''
-            : $this->wire('datetime')->date($this->getDateFormat($user), $date_to_delete_ts));
+            // 2) deletion date
+            // empty if the deletion of unverified accounts is disabled
+            $this->setMailPlaceholder('deletedate', ($date_to_delete_ts === null) ? ''
+                : $this->wire('datetime')->date($this->getDateFormat($user), $date_to_delete_ts));
 
-        // 3) verification link
-        $this->setMailPlaceholder('verificationlink', $this->createActivationLink($user));
+            // 3) verification link
+            $this->setMailPlaceholder('verificationlink', $this->createActivationLink($user));
 
-        // 4) not registered link
-        $this->setMailPlaceholder('notregisteredlink', $this->createNotRegisteredLink($user));
+            // 4) not registered link
+            $this->setMailPlaceholder('notregisteredlink', $this->createNotRegisteredLink($user));
 
-        $m = $this->newMailInstance($this->loginregisterConfig['input_mailmodule']);
-        $m->to($user->email);
-        $this->setSenderEmail($m);
-        $this->setSenderName($m);
-        $m->subject($this->_('Action required to activate your account'));
-        $m->title($this->_('Have you forgotten to verify your account?'));
+            $m = $this->newMailInstance($this->loginregisterConfig['input_mailmodule']);
+            $m->to($user->email);
+            $this->setSenderEmail($m);
+            $this->setSenderName($m);
+            $m->subject($this->_('Action required to activate your account'));
+            $m->title($this->_('Have you forgotten to verify your account?'));
 
-        // set placeholder for title
-        $this->setMailPlaceholder('title', $m->title);
+            // set placeholder for title
+            $this->setMailPlaceholder('title', $m->title);
 
-        if ($this->wire('modules')->isInstalled('LanguageSupport')) {
-            $text = $this->getLangValueOfConfigField('input_remindertext', $this->loginregisterConfig,
-                $this->stored_user_lang->id);
-        } else {
-            $text = $this->loginregisterConfig['input_remindertext'];
-        }
+            if ($this->wire('modules')->isInstalled('LanguageSupport')) {
+                $text = $this->getLangValueOfConfigField('input_remindertext', $this->loginregisterConfig,
+                    $this->stored_user_lang->id);
+            } else {
+                $text = $this->loginregisterConfig['input_remindertext'];
+            }
 
-        $body = $this->generateEmailPreHeader($m) . $text . $this->generateNoReplyText();
-        $body = wirePopulateStringTags($body, $this->getMailPlaceholders(), ['tagOpen' => '[[', 'tagClose' => ']]']);
-        $this->setMailPlaceholder('body', $body);
-        $m->bodyHTML($body);
-        $m->mailTemplate($this->loginregisterConfig['input_emailTemplate']);
-        $this->includeMailTemplate($m);
-        $m->mailTemplate('none'); // important to prevent double inclusion of HTML template on hooks
-
-        if ($this->wire('modules')->isInstalled('LanguageSupport')) {
-            // set back the language to the site language
-            $this->user->setLanguage($this->site_language_id);
+            $body = $this->generateEmailPreHeader($m) . $text . $this->generateNoReplyText();
+            $body = wirePopulateStringTags($body, $this->getMailPlaceholders(), ['tagOpen' => '[[', 'tagClose' => ']]']);
+            $this->setMailPlaceholder('body', $body);
+            $m->bodyHTML($body);
+            $m->mailTemplate($this->loginregisterConfig['input_emailTemplate']);
+            $this->includeMailTemplate($m);
+            $m->mailTemplate('none'); // important to prevent double inclusion of HTML template on hooks
+        } finally {
+            // set back the language to the site language - also if building the mail threw an exception
+            if ($this->wire('modules')->isInstalled('LanguageSupport')) {
+                $this->user->setLanguage($this->site_language_id);
+            }
         }
 
         return (bool)$m->send();
@@ -177,45 +179,47 @@ trait SendsLocalizedMail
                 $this->user->setLanguage($this->stored_user_lang);
             }
 
-            // add placeholders !!important!!
-            $this->createGeneralPlaceholders();
+            try {
+                // add placeholders !!important!!
+                $this->createGeneralPlaceholders();
 
-            // create placeholders
-            $this->setMailPlaceholder('registrationdate',
-                $this->wire('datetime')->date($this->getDateFormat($user), $user->created));
-            $this->setMailPlaceholder('registerurl', $this->wire('pages')->get('template=fl_registerpage')->httpUrl);
+                // create placeholders
+                $this->setMailPlaceholder('registrationdate',
+                    $this->wire('datetime')->date($this->getDateFormat($user), $user->created));
+                $this->setMailPlaceholder('registerurl', $this->wire('pages')->get('template=fl_registerpage')->httpUrl);
 
-            // create mail
-            $m = $this->newMailInstance($this->loginregisterConfig['input_mailmodule']);
-            $m->to($user->email);
-            $this->setSenderEmail($m);
-            $this->setSenderName($m);
-            $m->subject($this->_('Your account has been deleted'));
-            $m->title($this->_('Good bye!'));
+                // create mail
+                $m = $this->newMailInstance($this->loginregisterConfig['input_mailmodule']);
+                $m->to($user->email);
+                $this->setSenderEmail($m);
+                $this->setSenderName($m);
+                $m->subject($this->_('Your account has been deleted'));
+                $m->title($this->_('Good bye!'));
 
-            // set placeholder for title
-            $this->setMailPlaceholder('title', $m->title);
+                // set placeholder for title
+                $this->setMailPlaceholder('title', $m->title);
 
-            if ($this->wire('modules')->isInstalled('LanguageSupport')) {
-                $text = $this->getLangValueOfConfigField('input_deletion_confirmation', $this->loginregisterConfig,
-                    $this->stored_user_lang->id);
-            } else {
-                $text = $this->loginregisterConfig['input_deletion_confirmation'];
-            }
+                if ($this->wire('modules')->isInstalled('LanguageSupport')) {
+                    $text = $this->getLangValueOfConfigField('input_deletion_confirmation', $this->loginregisterConfig,
+                        $this->stored_user_lang->id);
+                } else {
+                    $text = $this->loginregisterConfig['input_deletion_confirmation'];
+                }
 
-            $body = $this->generateEmailPreHeader($m) . $text . $this->generateNoReplyText();
-            $body = wirePopulateStringTags($body, $this->getMailPlaceholders(),
-                ['tagOpen' => '[[', 'tagClose' => ']]']);
+                $body = $this->generateEmailPreHeader($m) . $text . $this->generateNoReplyText();
+                $body = wirePopulateStringTags($body, $this->getMailPlaceholders(),
+                    ['tagOpen' => '[[', 'tagClose' => ']]']);
 
-            $this->setMailPlaceholder('body', $body);
-            $m->bodyHTML($body);
-            $m->mailTemplate($this->loginregisterConfig['input_emailTemplate']);
-            $this->includeMailTemplate($m);
-            $m->mailTemplate('none'); // important to prevent double inclusion of HTML template on hooks
-
-            if ($this->wire('modules')->isInstalled('LanguageSupport')) {
-                // set back the language to the site language
-                $this->user->setLanguage($this->site_language_id);
+                $this->setMailPlaceholder('body', $body);
+                $m->bodyHTML($body);
+                $m->mailTemplate($this->loginregisterConfig['input_emailTemplate']);
+                $this->includeMailTemplate($m);
+                $m->mailTemplate('none'); // important to prevent double inclusion of HTML template on hooks
+            } finally {
+                // set back the language to the site language - also if building the mail threw an exception
+                if ($this->wire('modules')->isInstalled('LanguageSupport')) {
+                    $this->user->setLanguage($this->site_language_id);
+                }
             }
 
             return (bool)$m->send();

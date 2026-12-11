@@ -158,7 +158,7 @@ trait HandlesProfileImage
                 $delete_checkbox->setLabel($this->_('Remove this image'));
                 $delete_checkbox->setAttribute('value', 'remove');
                 // add JavaScript onchange attribute for the image preview to the field
-                $delete_checkbox->setAttribute('onclick', 'removePreview(this);');
+                $delete_checkbox->setAttribute('onclick', 'FrontendLoginRegister.removePreview(this);');
                 $string .= $delete_checkbox->render();
             } else {
                 $string .= '<div id="' . $this->getID() . '-' . $fieldname . '-preview" class="' . $outer_classes . '" data-width="' . $sizes[0] . 'px" data-class="' . $image_classes . '"></div>';

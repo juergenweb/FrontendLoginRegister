@@ -20,6 +20,7 @@ use FrontendLoginRegister\ArrayHelper;
 use FrontendLoginRegister\DomHelper;
 use FrontendLoginRegister\FrontendLoginRegisterPages;
 use FrontendLoginRegister\InstallHelper;
+use FrontendLoginRegister\AssetHelper;
 use FrontendLoginRegister\MailTextHelper;
 use FrontendLoginRegister\PageTrackingHelper;
 use FrontendLoginRegister\ModuleConfigHelper;
@@ -103,6 +104,7 @@ class FrontendLoginRegister extends WireData implements Module, ConfigurableModu
     // Declaration of configuration properties for templates and user fields
     protected array $userFields = []; // Array of all user fields
     protected array $templatePages = []; // Array of all template pages
+    private ?array $pageClasses = null; // cached result of getAllClasses()
     protected array $textareas = []; // array of all textarea input fields for the mail textes
     protected array $userSettings = []; // Holds the data for the specific user
     protected string|int|null $input_publicDeletion = null; // should the profile deletion page public reachable or not
@@ -295,7 +297,8 @@ class FrontendLoginRegister extends WireData implements Module, ConfigurableModu
         $this->addHookAfter('Modules::saveConfig', $this, 'setAccessGuest');
         // add CSS and JS to the backend
         if (FrontendForms::isModuleEditPage(['FrontendLoginRegister'])) {
-            $this->wire('config')->scripts->add($this->wire('config')->urls->{$this->className} . 'assets/js/frontendloginregister-backend.js?v=' . $this->version);
+            $this->wire('config')->scripts->add($this->wire('config')->urls->{$this->className} . 'assets/js/frontendloginregister-backend.js?v='
+                . AssetHelper::version(__DIR__ . '/assets/js/frontendloginregister-backend.js', $this->version));
         }
     }
 
@@ -314,16 +317,50 @@ class FrontendLoginRegister extends WireData implements Module, ConfigurableModu
             return; // reminders are disabled
         }
 
-        // find all users that have not activated their account until now
-        foreach ($this->wire('users')->find('fl_activation!=') as $user) {
-            if (AccountCleanupHelper::isReminderDue(
+        // all users that have not activated their account until now
+        $this->remindUsers($this->wire('users')->find('fl_activation!='), (int)$this->input_remind);
+    }
+
+    /**
+     * Send the reminder mail to each of the given users whose reminder is due
+     * An error while sending the mail to one user is logged and does not stop the job: otherwise
+     * all following users would get no mail, and the exception would end up in the request of
+     * the visitor who triggered LazyCron.
+     * @param iterable $users
+     * @param int $remindDays - the configured number of days (input_remind)
+     * @return int - the number of users who have been reminded
+     */
+    protected function remindUsers(iterable $users, int $remindDays): int
+    {
+        $reminded = 0;
+        foreach ($users as $user) {
+            if (!AccountCleanupHelper::isReminderDue(
                 (int)$user->getUnformatted('created'),
                 (int)$user->getUnformatted('fl_reminderdatetime'),
-                (int)$this->input_remind
+                $remindDays
             )) {
-                $this->remindUser($user);
+                continue;
+            }
+            try {
+                if ($this->remindUser($user)) {
+                    $reminded++;
+                }
+            } catch (\Throwable $e) {
+                $this->logAccountCleanup('Sending the reminder mail to user ' . $user->id . ' failed: ' . $e->getMessage());
             }
         }
+        return $reminded;
+    }
+
+    /**
+     * Write a message to the log of the LazyCron jobs
+     * @param string $message
+     * @return void
+     */
+    protected function logAccountCleanup(string $message): void
+    {
+        $log = new WireLog();
+        $log->save('account-cleanup', $message);
     }
 
     /**
@@ -339,10 +376,9 @@ class FrontendLoginRegister extends WireData implements Module, ConfigurableModu
     protected function remindUser(User $user): bool
     {
         $reminder = new FrontendLoginRegisterPages('reminder');
-        // set user language if languages are installed
-        if ($this->wire('languages')) {
-            $this->wire('languages')->setLanguage($user->language);
-        }
+        // sendReminderMail() switches to the language of the user itself and switches back
+        // afterward - the language must not be changed here (before, it was changed for the rest
+        // of the request, including the locale)
         if (!$reminder->sendReminderMail($user)) {
             return false;
         }
@@ -369,17 +405,40 @@ class FrontendLoginRegister extends WireData implements Module, ConfigurableModu
             return; // automatic deletion is disabled
         }
 
-        // find all users that have not activated their account until now
-        foreach ($this->wire('users')->find('fl_activation!=') as $user) {
-            if (AccountCleanupHelper::isDeletionDue(
+        // all users that have not activated their account until now
+        $this->deleteUsers($this->wire('users')->find('fl_activation!='), (int)$this->input_remind,
+            (int)$this->input_delete);
+    }
+
+    /**
+     * Delete each of the given unverified users whose deletion is due
+     * An error with one user is logged and does not stop the job (see remindUsers()).
+     * @param iterable $users
+     * @param int $remindDays - the configured number of days (input_remind)
+     * @param int $deleteDays - the configured number of days (input_delete)
+     * @return int - the number of deleted users
+     */
+    protected function deleteUsers(iterable $users, int $remindDays, int $deleteDays): int
+    {
+        $deleted = 0;
+        foreach ($users as $user) {
+            if (!AccountCleanupHelper::isDeletionDue(
                 (int)$user->getUnformatted('created'),
                 (int)$user->getUnformatted('fl_reminderdatetime'),
-                (int)$this->input_remind,
-                (int)$this->input_delete
+                $remindDays,
+                $deleteDays
             )) {
-                $this->deleteUnverifiedUser($user);
+                continue;
+            }
+            try {
+                if ($this->deleteUnverifiedUser($user)) {
+                    $deleted++;
+                }
+            } catch (\Throwable $e) {
+                $this->logAccountCleanup('Deleting the unverified user ' . $user->id . ' failed: ' . $e->getMessage());
             }
         }
+        return $deleted;
     }
 
     /**
@@ -397,10 +456,20 @@ class FrontendLoginRegister extends WireData implements Module, ConfigurableModu
         if (!$user->fl_activation) {
             return false;
         }
-        $deletionConfirmation = new FrontendLoginRegisterPages('deletion');
         // send deletion confirmation email to the user
-        if (!$deletionConfirmation->sendDeletionConfirmationMail($user)) {
-            return false;
+        // The mail is only an information - the account is deleted even if it cannot be sent (fe
+        // because the mail server rejects a mistyped address). Before, such an account was never
+        // deleted, and sending the mail was tried again every hour.
+        try {
+            $deletionConfirmation = new FrontendLoginRegisterPages('deletion');
+            $mailSent = $deletionConfirmation->sendDeletionConfirmationMail($user);
+        } catch (\Throwable $e) {
+            $mailSent = false;
+            $this->logAccountCleanup('Sending the deletion confirmation mail to user ' . $user->id . ' failed: ' . $e->getMessage());
+        }
+        if (!$mailSent) {
+            $this->logAccountCleanup('The deletion confirmation mail could not be sent to user ' . $user->id
+                . ' - the unverified account is deleted anyway.');
         }
         // delete the user to keep the database clean from not activated accounts
         $this->wire('users')->delete($user);
@@ -435,16 +504,15 @@ class FrontendLoginRegister extends WireData implements Module, ConfigurableModu
      */
     private function getAllClasses(): array
     {
-        $files = wire('files')->find($this->wire('config')->paths->$this . 'pages');
-        $classes = [];
-        foreach ($files as $file) {
-            $className = basename($file, '.php');
+        // the folder is read only once per request - this method is called on every request
+        // (templatePages.php) and on every call of a page method like LoginPage()
+        if ($this->pageClasses === null) {
+            $files = wire('files')->find($this->wire('config')->paths->$this . 'pages',
+                ['recursive' => 0, 'extensions' => ['php']]);
             // exclude FrontendLoginRegisterPages, which is the parent class
-            if ($className != 'FrontendLoginRegisterPages') {
-                $classes['fl_' . strtolower($className)] = $className;
-            }
+            $this->pageClasses = InstallHelper::pageClassesFromFiles($files, 'FrontendLoginRegisterPages');
         }
-        return $classes;
+        return $this->pageClasses;
     }
 
     /**
@@ -734,20 +802,29 @@ class FrontendLoginRegister extends WireData implements Module, ConfigurableModu
     public function addAssets(HookEvent $event): void
     {
         $page = $event->object;
-        $assets = wire('config')->urls->siteModules . $this->className() . '/assets/';
-        $js = '';
         // load only on frontend
-        if ($page->template->name !== 'admin') {
-            if (!$this->input_remove_FL_JS) {
-                $js = '<script src="' . $assets . 'js/frontendloginregister-frontend.js?v=' . $this->version.time() . '"></script>' . PHP_EOL;
-            }
-
-            if (!$this->input_remove_FL_CSS) {
-                $css = '<link rel="stylesheet" type="text/css" href="' . $assets . 'css/frontendloginregister-frontend.css?v=' . $this->version . '"/>' . PHP_EOL;
-                $event->return = str_replace('</head>', $css . PHP_EOL . '</head>', $event->return);
-            }
+        if ($page->template->name === 'admin' || !is_string($event->return)) {
+            return;
         }
-        $event->return = str_replace('</body>', $js . PHP_EOL . '</body>', $event->return);
+        $assets = wire('config')->urls->siteModules . $this->className() . '/assets/';
+        $assetsPath = __DIR__ . '/assets/';
+
+        if (!$this->input_remove_FL_CSS) {
+            $cssVersion = AssetHelper::version($assetsPath . 'css/frontendloginregister-frontend.css', $this->version);
+            $css = '<link rel="stylesheet" type="text/css" href="' . $assets . 'css/frontendloginregister-frontend.css?v=' . $cssVersion . '"/>' . PHP_EOL;
+            // only before the first </head> - the same text could be part of the page content
+            $event->return = AssetHelper::insertBeforeTag($event->return, '</head>', $css, false);
+        }
+
+        if (!$this->input_remove_FL_JS) {
+            // the minified file is used if present; the version changes only if the file changes,
+            // so the browser can cache it (before, the current time was used as version)
+            $jsFile = AssetHelper::preferredFile($assetsPath . 'js/', 'frontendloginregister-frontend', 'js');
+            $jsVersion = AssetHelper::version($assetsPath . 'js/' . $jsFile, $this->version);
+            $js = '<script src="' . $assets . 'js/' . $jsFile . '?v=' . $jsVersion . '"></script>' . PHP_EOL;
+            // only before the last </body> - the same text could be part of the page content
+            $event->return = AssetHelper::insertBeforeTag($event->return, '</body>', $js, true);
+        }
     }
 
     /**
@@ -993,7 +1070,7 @@ class FrontendLoginRegister extends WireData implements Module, ConfigurableModu
             $templates[] = $templateName;
         }
         $templateNames = implode('|', $templates);
-        foreach (wire('pages')->find('has_parent!=2,id!=2|7,template!=' . $templateNames . ',status<' . Page::statusTrash . ',include=all') as $page) {
+        foreach (wire('pages')->find($this->redirectPagesSelector($templateNames)) as $page) {
             $redirectSuccess->addOption($page->id, $page->title);
         }
         $redirectSuccess->attr('value', $this->input_redirectSuccess);
@@ -1021,6 +1098,20 @@ class FrontendLoginRegister extends WireData implements Module, ConfigurableModu
         $useTFA->columnWidth = 34;
         $loginfieldset->add($useTFA);
         $inputfields->add($loginfieldset);
+    }
+
+    /**
+     * Get the selector for the pages offered as redirect target after a successful login
+     * Unpublished pages and the 404 page are excluded: a redirect to them ends on a 404 page
+     * for normal users. Hidden pages are allowed.
+     * @param string $excludedTemplates - the templates of this module, separated by "|"
+     * @return string
+     */
+    protected function redirectPagesSelector(string $excludedTemplates): string
+    {
+        $excludedIds = array_unique(array_filter([2, 7, (int)$this->wire('config')->http404PageID]));
+        return 'has_parent!=2, id!=' . implode('|', $excludedIds) . ', template!=' . $excludedTemplates
+            . ', status<' . Page::statusUnpublished . ', include=all';
     }
 
     /**
@@ -1961,15 +2052,15 @@ EOT;
     private function uninstallTemplatesAndPages(): void
     {
         // delete all pages and templates
-        foreach ($this->templatePages as $template => $title) {
+        foreach (array_keys($this->templatePages) as $templateName) {
             // delete pages first
-            $p = wire('pages')->get('template=' . $template);
+            $p = wire('pages')->get('template=' . $templateName);
             if ($p->id) {
                 $p->delete();
             }
 
             // delete template and fieldgroup of template
-            $template = $this->templates->get($template);
+            $template = $this->templates->get($templateName);
             if ($template) {
                 $fieldgroup = $template->fieldgroup;
             }
@@ -1984,12 +2075,22 @@ EOT;
                 }
             }
 
-            // delete the physical file in the templates folder
-            $file = wire('config')->paths->templates . $template . '.php';
-            if (file_exists($file)) {
-                unlink($file);
-            }
+            // delete the physical file in the templates folder - by the template name, because
+            // $template is null if the template does not exist anymore (before, the file name was
+            // built from $template, so the file was not deleted in this case)
+            $this->deleteTemplateFile($templateName);
         }
+    }
+
+    /**
+     * Delete the template file of a template of this module
+     * @param string $templateName
+     * @return bool - true if the file has been deleted
+     */
+    protected function deleteTemplateFile(string $templateName): bool
+    {
+        $file = wire('config')->paths->templates . basename($templateName) . '.php';
+        return is_file($file) && unlink($file);
     }
 
     /**
