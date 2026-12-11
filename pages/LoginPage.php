@@ -33,6 +33,32 @@ class LoginPage extends FrontendLoginRegisterPages
     protected string|null $deletionCode = ''; // the "?deletion=..." query string, set in the constructor if a "deletion" session is active
     protected ?int $redirectPageIdAfterLogin = null; // cached result of getRedirectPageIdAfterLogin()
 
+    /**
+     * Max. number of failed logins per account within FAILED_LOGINS_PERIOD before the account is locked
+     */
+    public const MAX_FAILED_LOGINS = 5;
+
+    /**
+     * Number of seconds failed logins of an account are counted
+     */
+    public const FAILED_LOGINS_PERIOD = 3600;
+
+    /**
+     * Number of seconds between two unlock or reminder mails to the same account
+     */
+    public const MAIL_COOLDOWN = 300;
+
+    /**
+     * The LoginPage instance which handles the Tfa hooks - the hooks are registered only once per
+     * request, even if more than one login form is created (fe in the sidebar and in the content)
+     */
+    private static ?LoginPage $tfaHookInstance = null;
+
+    /**
+     * Number of times the Tfa hooks have been registered in this request (should never exceed 1)
+     */
+    private static int $tfaHookRegistrations = 0;
+
     protected Tfa $tfa; // Tfa object
     protected Link $cl; // cancel link object
     protected Link $rl; // register link object
@@ -67,11 +93,22 @@ class LoginPage extends FrontendLoginRegisterPages
         $this->rl = new Link('registerLink'); // instantiate a new instance for a link
         $this->pfl = new Link('passwordforgottenLink'); // instantiate a new instance for a link
 
-        // Hook to replace start method entirely
-        $this->addHookBefore('Tfa::start', $this, 'start');
-
-        // Hook to replace emailCode method entirely
-        $this->addHookBefore('TfaEmail::emailCode', $this, 'emailCode');
+        // Hooks to replace the start() and emailCode() methods of Tfa entirely - registered only
+        // once per request: otherwise every additional login form on the same page would add the
+        // hooks again, and a login with 2FA would send more than one code mail. The hooks are
+        // forwarded to the instance which actually starts the 2FA process (see handleValidLogin()).
+        if (self::$tfaHookInstance === null) {
+            self::$tfaHookInstance = $this;
+        }
+        if (self::$tfaHookRegistrations === 0) {
+            $this->wire()->addHookBefore('Tfa::start', function (HookEvent $event) {
+                self::$tfaHookInstance->start($event);
+            });
+            $this->wire()->addHookBefore('TfaEmail::emailCode', function (HookEvent $event) {
+                self::$tfaHookInstance->emailCode($event);
+            });
+            self::$tfaHookRegistrations++;
+        }
 
         // an expired "deletion" session is removed here, so it does not redirect this login to the
         // deletion page
@@ -471,7 +508,20 @@ class LoginPage extends FrontendLoginRegisterPages
             }
         }
 
+        // the account the submitted email/username belongs to (null if not submitted or not found)
+        $submittedUser = $this->credentialsFormSubmitted() ? $this->userFromSubmittedLogin() : null;
+
+        // a locked account gets the same answer, no matter if the password is correct or not -
+        // otherwise the different answer would reveal a correct password
+        if ($submittedUser && $this->checkIfAccountLocked($submittedUser)) {
+            $this->handleLockedAccount($submittedUser);
+            return $content . parent::render();
+        }
+
         if ($this->isValid()) {
+            if ($submittedUser) {
+                $this->resetFailedLogins($submittedUser);
+            }
             if ($this->loginregisterConfig['input_selectlogin'] == 'email') {
                 // login with email
                 $email = $this->wire('sanitizer')->selectorValue($this->getValue('email'));
@@ -484,6 +534,13 @@ class LoginPage extends FrontendLoginRegisterPages
 
             $this->handleValidLogin($user);
         } else {
+            // count a wrong password per account in the database - the max attempts of the form are
+            // only counted in the session and can be reset by starting a new session
+            if ($submittedUser && !$submittedUser->pass->matches((string)$this->wire('input')->post($this->getID() . '-password'))) {
+                if ($this->registerFailedLogin($submittedUser) >= self::MAX_FAILED_LOGINS) {
+                    $this->lockAccountAfterFailedLogins($submittedUser);
+                }
+            }
             $content .= $this->handleFailedLoginAttempt();
         }
 
@@ -515,18 +572,17 @@ class LoginPage extends FrontendLoginRegisterPages
     protected function handleValidLogin(User $user): void
     {
         if ($this->checkIfAccountLocked($user)) {
-            // user account is locked - send the mail with the unlock account code in the stored user language
-            if ($this->sendAccountLockedMail($user, $user->fl_unlockaccount)) {
-                $this->setAlert('alert_dangerClass', $this->_('Dear user! Your account is still blocked! An email with a link to unlock your account has been sent once more to your email address. Please follow the instructions inside the email to unlock your account again.'));
-            } else {
-                $this->setAlert('alert_warningClass', $this->_('Dear user! Your account is still blocked! Due to technical problems an email with the unlock code could not be sent to you. Please try again a little later or contact the webmaster of this site.'));
-            }
+            $this->handleLockedAccount($user);
         } else {
             // an activation code is present -> user has not activated his account till now
             // send a reminder mail to activate the account
             if ($user->fl_activation) {
-                // send the reminder email in the stored user language
-                if ($this->sendReminderMail($user)) {
+                // send the reminder email in the stored user language - at most once per MAIL_COOLDOWN,
+                // so the mail cannot be triggered over and over again
+                if ($this->mailCooldownActive($user, 'reminder')) {
+                    $this->setAlert('alert_warningClass', $this->_('You have not verified your account yet. To activate your account, please follow the instructions inside the mail we have sent to you. Afterwards, you will be able to log in to the site.'));
+                } elseif ($this->sendReminderMail($user)) {
+                    $this->startMailCooldown($user, 'reminder', self::MAIL_COOLDOWN);
                     $this->setAlert('alert_warningClass', $this->_('You have not verified your account yet. To activate your account, please follow the instructions inside the mail we have sent to you. Afterwards, you will be able to log in to the site.'));
                 } else {
                     $this->setAlert('alert_warningClass', $this->_('You have not verified your account yet. Due to technical problems an email with an activation code could not be sent to you. Please try again a little later or contact the webmaster of this site.'));
@@ -538,6 +594,8 @@ class LoginPage extends FrontendLoginRegisterPages
                     if ($user->hasTfa()) {
                         // set session for the outputting message that a code was sent by email
                         $this->wire('session')->set('type', 'TfaEmail');
+                        // this instance handles the Tfa hooks (see the constructor)
+                        self::$tfaHookInstance = $this;
                         $this->tfa->start($user->name, $this->getValue('password')); // redirects if Ajax is not enabled
                     } else {
                         $this->wire('session')->remove('showed');
@@ -943,6 +1001,148 @@ class LoginPage extends FrontendLoginRegisterPages
             $this->generateEmailSentErrorAlert();
             $event->return = false;
         }
+    }
+
+    /**
+     * Answer a login attempt for a locked account: resend the unlock mail (at most once per
+     * MAIL_COOLDOWN) and show the "still blocked" alert - independent of the submitted password
+     * @param User $user
+     * @return void
+     * @throws WireException
+     * @throws WirePermissionException
+     */
+    protected function handleLockedAccount(User $user): void
+    {
+        if ($this->mailCooldownActive($user, 'unlock')) {
+            $this->setAlert('alert_dangerClass', $this->_('Dear user! Your account is still blocked! Please follow the instructions inside the email we have sent to you to unlock your account again.'));
+        } elseif ($this->sendAccountLockedMail($user, $user->fl_unlockaccount)) {
+            $this->startMailCooldown($user, 'unlock', self::MAIL_COOLDOWN);
+            $this->setAlert('alert_dangerClass', $this->_('Dear user! Your account is still blocked! An email with a link to unlock your account has been sent once more to your email address. Please follow the instructions inside the email to unlock your account again.'));
+        } else {
+            $this->setAlert('alert_warningClass', $this->_('Dear user! Your account is still blocked! Due to technical problems an email with the unlock code could not be sent to you. Please try again a little later or contact the webmaster of this site.'));
+        }
+        $this->showForm = false;
+    }
+
+    /**
+     * Lock an account after too many failed logins and send the unlock mail
+     * The lock code is stored first, so the account is locked even if the mail cannot be sent
+     * (the unlock mail is sent again with the next login attempt).
+     * @param User $user
+     * @return bool - true if the account has been locked
+     * @throws WireException
+     * @throws WirePermissionException
+     */
+    protected function lockAccountAfterFailedLogins(User $user): bool
+    {
+        $lockCode = $this->createQueryCode();
+        $user->setOutputFormatting(false);
+        $user->fl_unlockaccount = $lockCode;
+        $saved = (bool)$user->save();
+        $user->setOutputFormatting();
+        if (!$saved) {
+            return false;
+        }
+        $this->resetFailedLogins($user);
+
+        $alert_text = [
+            $this->_('Unfortunately, too many unsuccessful login attempts were made, so this user account has now been blocked for security reasons.'),
+        ];
+        if ($this->sendAccountLockedMail($user, $lockCode)) {
+            $this->startMailCooldown($user, 'unlock', self::MAIL_COOLDOWN);
+            $alert_text[] = $this->_('An email with a link to unlock your account has been sent to your email address.');
+            $alert_text[] = $this->_('Please follow the instructions inside the email to unlock your account.');
+        }
+        $this->setAlert('alert_dangerClass', implode('<br>', $alert_text));
+        $this->showForm = false;
+        return true;
+    }
+
+    /**
+     * Check if the credentials form has been submitted in the current request
+     * @return bool
+     * @throws WireException
+     */
+    protected function credentialsFormSubmitted(): bool
+    {
+        return $this->wire('input')->post($this->getID() . '-form_id') === $this->getID();
+    }
+
+    /**
+     * Get the account the submitted email or username belongs to
+     * @return User|null
+     * @throws WireException
+     */
+    protected function userFromSubmittedLogin(): ?User
+    {
+        $value = (string)$this->wire('input')->post($this->getID() . '-' . $this->loginregisterConfig['input_selectlogin']);
+        if ($this->loginregisterConfig['input_selectlogin'] == 'email') {
+            $value = $this->wire('sanitizer')->email($value);
+            $selector = 'email=';
+        } else {
+            $value = $this->wire('sanitizer')->pageName($value);
+            $selector = 'name=';
+        }
+        if (!$value) {
+            return null;
+        }
+        $user = $this->wire('users')->get($selector . $this->wire('sanitizer')->selectorValue($value));
+        return $user->id ? $user : null;
+    }
+
+    /**
+     * Count a failed login (wrong password) for an account
+     * Stored per account in the database (WireCache), so a new session does not reset it
+     * @param User $user
+     * @return int - the number of failed logins within FAILED_LOGINS_PERIOD
+     * @throws WireException
+     */
+    protected function registerFailedLogin(User $user): int
+    {
+        $count = $this->failedLogins($user) + 1;
+        $this->wire('cache')->save(self::failedLoginsCacheName($user), $count, self::FAILED_LOGINS_PERIOD);
+        return $count;
+    }
+
+    /**
+     * Get the number of failed logins of an account within FAILED_LOGINS_PERIOD
+     * @param User $user
+     * @return int
+     * @throws WireException
+     */
+    protected function failedLogins(User $user): int
+    {
+        return (int)$this->wire('cache')->get(self::failedLoginsCacheName($user));
+    }
+
+    /**
+     * Reset the failed logins counter of an account
+     * @param User $user
+     * @return void
+     * @throws WireException
+     */
+    protected function resetFailedLogins(User $user): void
+    {
+        $this->wire('cache')->delete(self::failedLoginsCacheName($user));
+    }
+
+    /**
+     * Name of the cache entry holding the failed logins counter of an account
+     * @param User $user
+     * @return string
+     */
+    public static function failedLoginsCacheName(User $user): string
+    {
+        return 'flr-failed-logins-' . $user->id;
+    }
+
+    /**
+     * Number of times the Tfa hooks have been registered in this request
+     * @return int
+     */
+    public static function tfaHookRegistrations(): int
+    {
+        return self::$tfaHookRegistrations;
     }
 
     /**

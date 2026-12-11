@@ -78,3 +78,45 @@ class LoginPageRedirectHarness extends LoginPage
         return $this->getRedirectPageIdAfterLogin();
     }
 }
+
+/**
+ * Exposes the brute force protection of LoginPage (failed logins per account, account lock,
+ * mail cooldowns). Like LoginPageRedirectHarness, only the base class constructor runs.
+ */
+class LoginPageSecurityHarness extends LoginPage
+{
+    public function __construct()
+    {
+        FrontendLoginRegisterPages::__construct('login-form');
+    }
+
+    public function callRegisterFailedLogin(User $user): int
+    {
+        return $this->registerFailedLogin($user);
+    }
+
+    public function callFailedLogins(User $user): int
+    {
+        return $this->failedLogins($user);
+    }
+
+    public function callLockAccountAfterFailedLogins(User $user): bool
+    {
+        return $this->lockAccountAfterFailedLogins($user);
+    }
+
+    public function callHandleLockedAccount(User $user): void
+    {
+        $this->handleLockedAccount($user);
+    }
+
+    public function callHandleValidLogin(User $user): void
+    {
+        $this->handleValidLogin($user);
+    }
+
+    public function isFormShown(): bool
+    {
+        return (bool)$this->showForm;
+    }
+}

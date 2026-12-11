@@ -352,3 +352,19 @@ The temp folder for profile image uploads is now only created by the registratio
 * **Security hardening: form values are only written to fields of the user template**
 
 setFormFieldValues() wrote every form element to the user, including buttons and checkboxes without a user field. Values are now only written to fields of the user template - never to roles, admin_theme or the internal fl_* fields of this module (see ModuleConfigHelper::isWritableUserField()).
+
+* **Security: login brute force protection could be bypassed with a new session**
+
+The account was only locked after 5 failed attempts with the same username/email within one session (FrontendForms max attempts), so a new session (fe a script without session cookie) allowed unlimited password guessing, and ProcessWire's login throttle was not reached because the password is checked by the form validation. Wrong passwords are now counted per account in the database (WireCache); after 5 wrong passwords within one hour the account is locked with the existing unlock mechanism - also if the unlock mail cannot be sent. The max attempts of the form stay active in addition.
+
+* **Security: locked accounts revealed a correct password**
+
+The lock was only checked after the password, so a correct password got a different answer ("still blocked") than a wrong one. A locked account now gets the same answer for every login attempt, without checking the password, and the unlock mail is sent at most once every 5 minutes.
+
+* **Fixed: unlimited activation reminders via the login form**
+
+Every login with the correct password of a not activated account sent a reminder mail. It is now sent at most once every 5 minutes.
+
+* **Fixed: Tfa hooks were registered once per login form instance**
+
+With more than one login form on a page, the hooks on Tfa::start and TfaEmail::emailCode were added several times, which could send more than one code mail. They are now registered only once per request.

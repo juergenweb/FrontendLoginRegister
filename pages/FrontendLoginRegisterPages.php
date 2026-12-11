@@ -324,6 +324,43 @@ class FrontendLoginRegisterPages extends Form
     }
 
     /**
+     * Check if a mail of a certain type has been sent to this account within its cooldown period
+     * Stored per account in the database (WireCache), so a new session does not reset it
+     * @param User $user
+     * @param string $type - fe "unlock" or "reminder"
+     * @return bool
+     * @throws WireException
+     */
+    protected function mailCooldownActive(User $user, string $type): bool
+    {
+        return $this->wire('cache')->get(self::mailCooldownCacheName($user, $type)) !== null;
+    }
+
+    /**
+     * Start the cooldown period for a mail of a certain type for this account
+     * @param User $user
+     * @param string $type - fe "unlock" or "reminder"
+     * @param int $seconds
+     * @return void
+     * @throws WireException
+     */
+    protected function startMailCooldown(User $user, string $type, int $seconds = 300): void
+    {
+        $this->wire('cache')->save(self::mailCooldownCacheName($user, $type), time(), $seconds);
+    }
+
+    /**
+     * Name of the cache entry holding the mail cooldown of an account
+     * @param User $user
+     * @param string $type
+     * @return string
+     */
+    public static function mailCooldownCacheName(User $user, string $type): string
+    {
+        return 'flr-mail-cooldown-' . $type . '-' . $user->id;
+    }
+
+    /**
      * Start the "deletion" session: a guest clicked the deletion link and is redirected to the
      * login page first; after the login he will be redirected back to the deletion page
      * The time is stored too, so the session expires together with the deletion link and does not
