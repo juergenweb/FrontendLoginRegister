@@ -215,3 +215,23 @@ InputfieldCKEditor is not part of the ProcessWire core in newer versions. The em
 
 The title field was added to the live fieldgroup object of the user template to offer it as username field. If this fieldgroup was saved in the same request, the user template got a title field. A plain array is used now. In addition, the config page reads the stored configuration of ProcessProfile instead of loading the module, which required the permission to execute ProcessProfile.
 
+* **Fixed: installation could stop half way**
+
+If a page with the same name (fe "login") already existed under the homepage, or the site has no "body" field, the installation threw an exception after the user fields had already been created. The pages now get a unique name (fe "login-1"), the body field is only used if it exists, and templates, fieldgroups and pages left over from an earlier, incomplete installation are reused instead of being created twice.
+
+* **Fixed: uninstallation could stop half way**
+
+The user fields (including their data) were deleted before it was checked whether the templates of the module are still used by other pages. This check now runs first, before anything gets deleted, and shows which templates are affected.
+
+* **Fixed: installation/uninstallation crashed if ProcessUser had no stored "showFields" setting**
+
+The activation date column is only added to/removed from the user list if ProcessUser has a stored list of columns. Otherwise the configuration is left untouched, because a list containing only the new column would replace the default columns.
+
+* **Fixed: translation import on single-language sites**
+
+A missing translation led to an empty page title and name, so the page could not be saved. Title, name and body are now only replaced if a translation exists, the page name is made unique among the sibling pages and umlauts are converted the same way as on multi-language sites (fe "ü" becomes "ue").
+
+* **Fixed: wrong mail texts when importing several languages at once**
+
+The language files of the mail texts were included one after another in the same scope, so a text missing in one language file was taken over from the previously imported language. The new helper class MailTextHelper loads each file in an isolated scope.
+

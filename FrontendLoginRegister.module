@@ -19,6 +19,8 @@ use FrontendLoginRegister\AccountCleanupHelper;
 use FrontendLoginRegister\ArrayHelper;
 use FrontendLoginRegister\DomHelper;
 use FrontendLoginRegister\FrontendLoginRegisterPages;
+use FrontendLoginRegister\InstallHelper;
+use FrontendLoginRegister\MailTextHelper;
 use FrontendLoginRegister\ModuleConfigHelper;
 use FrontendLoginRegister\TextHelper;
 use ReflectionException;
@@ -469,19 +471,21 @@ class FrontendLoginRegister extends WireData implements Module, ConfigurableModu
     /**
      * Save the texts for a given language to the module configuration
      * @param array $data -> array of configuration data for the module
+     * @param array|null $post -> the submitted form data of the language import (defaults to $_POST)
      * @return array
      * @throws WireException
      * @throws WirePermissionException
      */
-    protected function writeMailTexts(array $data): array
+    protected function writeMailTexts(array $data, ?array $post = null): array
     {
+        $post = $post ?? $_POST;
         /* get all languages imported with their value
         fe  'language_default' => ''
             'language_de' => 'de'
             'language_fi' => ''
         */
-        $language_keys = array_filter($_POST, function ($key) {
-            return str_starts_with($key, 'language_');
+        $language_keys = array_filter($post, function ($key) {
+            return str_starts_with((string)$key, 'language_');
         }, ARRAY_FILTER_USE_KEY);
         /* filter out all empty values
            fe 'language_de' => 'de'
@@ -493,36 +497,33 @@ class FrontendLoginRegister extends WireData implements Module, ConfigurableModu
         // extract language name and according filename
         foreach ($languages_added as $lang_name => $file_name) {
             $select_name = $lang_name;
+            // import the mail texts only if the checkbox for this language is checked
+            if (empty($post['mail_' . $select_name])) {
+                continue;
+            }
             // remove the prefix "language_" from the language name
             $lang_name = str_replace('language_', '', $lang_name);
 
+            if ($lang_name == 'default') {
+                $suffix = '';
+            } else {
+                // get the suffix for the language with the name
+                $lang = $this->wire('languages') ? $this->wire('languages')->get('name=' . $this->wire('sanitizer')->selectorValue($lang_name)) : null;
+                if (!$lang || !$lang->id) {
+                    continue; // unknown language
+                }
+                $suffix = '__' . $lang->id;
+            }
+
             // sanitize the filename before using it in a file path (strip any directory components)
-            $safe_file_name = basename($file_name);
+            $safe_file_name = basename((string)$file_name);
 
-            // check if a language file exists
-            if ($this->wire('files')->exists($path_to_mailtexts . $safe_file_name . '.php')) {
-                include($path_to_mailtexts . $safe_file_name . '.php');
-                if ($lang_name == 'default') {
-                    $suffix = '';
-                } else {
-                    // get the suffix for the language with the name
-                    $lang = $this->wire('languages')->get('name=' . $this->wire('sanitizer')->selectorValue($lang_name));
-                    $suffix = '__' . $lang->id;
-                }
-
-                // run for each textarea field
-                foreach ($this->textareas as $inputfield) {
-                    $textarea_name = $inputfield;
-                    $inputfield = $inputfield . $suffix;
-
-                    if ((isset($_POST['mail_' . $select_name])) && ($_POST['mail_' . $select_name])) {
-                        // check if an appropriate text for this textarea exists in the language file
-                        if (isset(${$textarea_name})) {
-                            // save the text of the variable to the database
-                            $data[$inputfield] = ${$textarea_name};
-                        }
-                    }
-                }
+            // load the texts of this language file in an isolated scope, so texts of a language file
+            // that was loaded before can never end up in this language
+            $texts = MailTextHelper::loadFromFile($path_to_mailtexts . $safe_file_name . '.php', $this->textareas);
+            foreach ($texts as $textarea_name => $text) {
+                // save the text to the database
+                $data[$textarea_name . $suffix] = $text;
             }
         }
         return $data;
@@ -596,26 +597,14 @@ class FrontendLoginRegister extends WireData implements Module, ConfigurableModu
 
                 // add the title and the description to the page
                 $p = wire('pages')->get('template=' . $templateName);
+                if (!$p->id) {
+                    continue; // page has been deleted
+                }
                 $p->of(false);
 
-                if (($this->wire('languages')) && (count($this->wire('languages')) > 1)) {
-                    // multi-language site
-                    if (!$p->getLanguageValue($language->id, 'title')) {
-                        $p->setLanguageValue($language->id, 'title', $title); // title
-                        $title_slug = $this->convertUmlauts($title);
-                        $p->setLanguageValue($language->id, 'name', wire('sanitizer')->pageName($title_slug)); // name
-                    }
-                    if (!$p->getLanguageValue($language->id, 'body')) {
-                        $p->setLanguageValue($language->id, 'body', $body); // body
-                    }
-                } else {
-                    // single-language site
-                    $p->title = $title;
-                    $p->name = wire('sanitizer')->pageName($title);
-                    if ($body) {
-                        $p->body = $body;
-                    }
-                }
+                $multiLanguage = ($this->wire('languages')) && (count($this->wire('languages')) > 1);
+                $this->applyTranslatedPageData($p, $language, $title, $body, $multiLanguage);
+
                 $seo = Form::getSeoMaestro();
                 //check if SeoMaestro is installed
                 if (($seo) && ($seo->name)) {
@@ -653,6 +642,54 @@ class FrontendLoginRegister extends WireData implements Module, ConfigurableModu
             // save the texts for the mails in the given language if present
             $data = $this->writeMailTexts($this->config);
             wire('modules')->saveConfig($this, $data);
+        }
+    }
+
+    /**
+     * Write the translated title, name and body to a page created by this module
+     * Values are only written if a translation exists - an empty title would make saving the
+     * page fail (empty page name), and an existing value must not be overwritten with nothing.
+     * On a multi-language site, only empty language values are filled.
+     * On a single-language site, title and name of the page are replaced, and the name is made
+     * unique among the siblings, because another page could already use it.
+     * @param Page $p - the page (output formatting has to be disabled)
+     * @param Language|null $language - the language of the imported translation file
+     * @param string|null $title - the translated title
+     * @param string|null $body - the translated body text
+     * @param bool $multiLanguage - true if more than 1 language is installed
+     * @return void
+     * @throws WireException
+     */
+    protected function applyTranslatedPageData(Page $p, ?Language $language, ?string $title, ?string $body, bool $multiLanguage): void
+    {
+        $title = trim((string)$title);
+        $body = (string)$body;
+
+        if ($multiLanguage && $language) {
+            if ($title !== '' && !$p->getLanguageValue($language->id, 'title')) {
+                $p->setLanguageValue($language->id, 'title', $title); // title
+                $title_slug = $this->convertUmlauts($title);
+                $p->setLanguageValue($language->id, 'name', wire('sanitizer')->pageName($title_slug)); // name
+            }
+            if ($body !== '' && $p->template->hasField('body') && !$p->getLanguageValue($language->id, 'body')) {
+                $p->setLanguageValue($language->id, 'body', $body); // body
+            }
+            return;
+        }
+
+        // single-language site
+        if ($title !== '') {
+            $name = wire('sanitizer')->pageName($this->convertUmlauts($title), true);
+            if ($name !== '') {
+                $p->title = $title;
+                $p->name = InstallHelper::uniqueName(
+                    $name,
+                    fn(string $candidate): bool => $this->pageNameExists($p->parent, $candidate, (int)$p->id)
+                );
+            }
+        }
+        if ($body !== '' && $p->template->hasField('body')) {
+            $p->body = $body;
         }
     }
 
@@ -1577,6 +1614,23 @@ class FrontendLoginRegister extends WireData implements Module, ConfigurableModu
     }
 
     /**
+     * Check if a child page of the given parent page uses the given name already
+     * @param Page $parent
+     * @param string $name - a sanitized page name
+     * @param int $excludePageId - ID of a page to ignore (fe the page that gets renamed)
+     * @return bool
+     * @throws WireException
+     */
+    protected function pageNameExists(Page $parent, string $name, int $excludePageId = 0): bool
+    {
+        $selector = 'parent_id=' . $parent->id . ', name=' . $this->wire('sanitizer')->selectorValue($name) . ', include=all';
+        if ($excludePageId) {
+            $selector .= ', id!=' . $excludePageId;
+        }
+        return $this->wire('pages')->count($selector) > 0;
+    }
+
+    /**
      * Save the default module configuration (including the default mail texts) on install
      * @param int $registeredRoleId - the id of the "registered" role, added as the default value for input_roles
      * @return void
@@ -1589,11 +1643,10 @@ class FrontendLoginRegister extends WireData implements Module, ConfigurableModu
         $data = self::getDefaultData();
         $data['input_roles'] = [$registeredRoleId];
 
-        // add the texts for the mails in the default language (en) if languages are installed
-        include($this->wire('config')->paths->$this . 'mailtexts/en.php');
-        // write mail texts in english to each textarea field in default language
-        foreach ($this->textareas as $inputfield) {
-            $data[$inputfield] = ${$inputfield};
+        // write the English mail texts to each textarea field in the default language
+        $texts = MailTextHelper::loadFromFile($this->wire('config')->paths->$this . 'mailtexts/en.php', $this->textareas);
+        foreach ($texts as $inputfield => $text) {
+            $data[$inputfield] = $text;
         }
 
         // save the module configuration
@@ -1655,16 +1708,30 @@ class FrontendLoginRegister extends WireData implements Module, ConfigurableModu
         $path_to_backup_dir = $this->wire('config')->paths->$this . 'backup/';
         // create new templates for the pages
 
+        // the body field is not present in every site profile
+        $bodyField = wire('fields')->get('body');
+        $homepage = wire('pages')->get(1);
+        //check if module SeoMaestro is installed
+        $seo = Form::getSeoMaestro();
+
         foreach ($this->templatePages as $templateName => $fieldproperties) {
-            // new fieldgroup
-            $fieldgroup = new Fieldgroup();
-            $fieldgroup->name = $templateName;
-            // needed title field
-            $fieldgroup->add(wire('fields')->get('title'));
-            $fieldgroup->add(wire('fields')->get('body'));
-            $fieldgroup->save();
-            // new template using the fieldgroup
-            $template = new Template();
+            // reuse an existing fieldgroup (fe left over from an earlier, incomplete installation)
+            $fieldgroup = wire('fieldgroups')->get($templateName);
+            if (!$fieldgroup) {
+                $fieldgroup = new Fieldgroup();
+                $fieldgroup->name = $templateName;
+                // needed title field
+                $fieldgroup->add(wire('fields')->get('title'));
+                if ($bodyField) {
+                    $fieldgroup->add($bodyField);
+                }
+                $fieldgroup->save();
+            }
+            // reuse an existing template (fe left over from an earlier, incomplete installation)
+            $template = wire('templates')->get($templateName);
+            if (!$template) {
+                $template = new Template();
+            }
             $template->name = $templateName;
             $template->tags = $this->className();
             $template->noChildren = 1;
@@ -1676,9 +1743,7 @@ class FrontendLoginRegister extends WireData implements Module, ConfigurableModu
             $template->fieldgroup = $fieldgroup;
             // add the fieldgroup
 
-            //check if module SeoMaestro is installed
-            $seo = Form::getSeoMaestro();
-            if ($seo) {
+            if ($seo && !$fieldgroup->hasField($seo->name)) {
                 $fieldgroup->add($seo->name);
                 $fieldgroup->save();
             }
@@ -1712,6 +1777,10 @@ EOT;
             }
             $file = wire('config')->paths->templates . $templateName . '.php';
             wire('files')->filePutContents($file, trim($contents));
+            // do not create a second page if a page with this template exists already
+            if (wire('pages')->count('template=' . $templateName . ', include=all') > 0) {
+                continue;
+            }
             //create a new page using this template under the homepage
             $p = new Page();
             // create a new page object
@@ -1728,8 +1797,15 @@ EOT;
             $p->parent = wire('pages')->get(1);
             // set homepage with id 1 as the parent page
             $p->title = $fieldproperties['title'];
-            $p->name = $fieldproperties['title'];
-            $p->body = $fieldproperties['body'];
+            // use a unique name - another page under the homepage could already use this name
+            // (fe a custom "login" page), which would make saving the page fail
+            $p->name = InstallHelper::uniqueName(
+                wire('sanitizer')->pageName($fieldproperties['title'], true),
+                fn(string $name): bool => $this->pageNameExists($homepage, $name)
+            );
+            if ($bodyField) {
+                $p->body = $fieldproperties['body'];
+            }
             // add page status if set
             if (array_key_exists('status', $fieldproperties)) {
                 $p->addStatus($fieldproperties['status']);
@@ -1776,10 +1852,9 @@ EOT;
      */
     private function addActivationDateColumnToUserList(): void
     {
-        $data = wire('modules')->getConfig('ProcessUser');
-
-        if (!in_array('fl_activationdatetime', $data['showFields'])) {
-            $data['showFields'][] = 'fl_activationdatetime';
+        // returns null if nothing has to be saved - fe if ProcessUser has no stored "showFields" yet
+        $data = InstallHelper::addShowField((array)wire('modules')->getConfig('ProcessUser'), 'fl_activationdatetime');
+        if ($data !== null) {
             wire('modules')->saveConfig('ProcessUser', $data);
         }
     }
@@ -1792,10 +1867,40 @@ EOT;
      */
     public function uninstall(): void
     {
+        // check first, before anything gets deleted - otherwise an exception in the middle of the
+        // uninstallation would leave a half uninstalled module (fe user fields already deleted)
+        $blockingTemplates = $this->getTemplatesUsedByOtherPages();
+        if ($blockingTemplates) {
+            throw new WireException(sprintf(
+                $this->_('The module cannot be uninstalled, because the following templates are used by other pages too: %s. Please delete these pages or change their template first.'),
+                implode(', ', $blockingTemplates)
+            ));
+        }
         $this->removeActivationDateColumnFromUserList();
         $this->backupTemplateFiles();
-        $this->uninstallUserFields();
         $this->uninstallTemplatesAndPages();
+        $this->uninstallUserFields();
+    }
+
+    /**
+     * Get the names of all templates of this module, which are used by more pages than the one
+     * page created by this module during the installation
+     * @return array
+     * @throws WireException
+     */
+    protected function getTemplatesUsedByOtherPages(): array
+    {
+        $blocking = [];
+        foreach (array_keys($this->templatePages) as $templateName) {
+            if (!$this->wire('templates')->get($templateName)) {
+                continue;
+            }
+            // the module creates exactly 1 page per template
+            if ($this->wire('pages')->count('template=' . $templateName . ', include=all') > 1) {
+                $blocking[] = $templateName;
+            }
+        }
+        return $blocking;
     }
 
     /**
@@ -1807,13 +1912,11 @@ EOT;
      */
     private function removeActivationDateColumnFromUserList(): void
     {
-        $data = wire('modules')->getConfig('ProcessUser');
-
-        $key = array_search('fl_activationdatetime', $data['showFields']);
-        if ($key !== false) {
-            unset($data['showFields'][$key]);
+        // returns null if nothing has to be saved - fe if ProcessUser has no stored "showFields"
+        $data = InstallHelper::removeShowField((array)wire('modules')->getConfig('ProcessUser'), 'fl_activationdatetime');
+        if ($data !== null) {
+            wire('modules')->saveConfig('ProcessUser', $data);
         }
-        wire('modules')->saveConfig('ProcessUser', $data);
     }
 
     /**
