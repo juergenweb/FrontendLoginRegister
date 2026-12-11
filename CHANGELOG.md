@@ -195,3 +195,23 @@ The test suite now runs on GitHub Actions on every push to main and on every pul
 
 The default sender address was built as "noreply@" + $config->httpHost. If the matching entry in $config->httpHosts contains a port (fe "example.com:8443"), the result was an invalid address like "noreply@example.com:8443". The port is now removed by the new helper methods TextHelper::hostWithoutPort() and TextHelper::defaultSenderEmail(), which are used for the sender email, the fallback sender name and the notes of the "From name" configuration field. The host in the subject of the 2FA code email no longer contains the port either.
 
+* **Fixed: module config could not be saved if no field was selected for the registration or profile form**
+
+If all fields were removed from one of these field pickers, the submitted value was missing and validateFormFields() crashed with a TypeError. The validation now reports the missing mandatory fields as usual.
+
+* **Fixed: public account deletion was switched off by a translation import**
+
+After a translation import, the module config is saved without a form submission. setAccessGuest() compared the setting against $_POST and therefore removed the guest role from the account deletion page. It now uses the config data that is actually saved.
+
+* **Fixed: mangled umlauts on the translation import page**
+
+The checkbox for importing the mail texts was added via DOMDocument without UTF-8 support, so all non-ASCII characters of the page were mangled and a complete HTML document (doctype, html and body tags) was inserted into the admin page. The new helper class DomHelper handles UTF-8 fragments correctly.
+
+* **Fixed: module config page crashed if InputfieldCKEditor is not installed**
+
+InputfieldCKEditor is not part of the ProcessWire core in newer versions. The email text fields now use InputfieldCKEditor, InputfieldTinyMCE or a plain textarea, depending on what is installed.
+
+* **Fixed: module config page changed the fieldgroup of the user template in memory**
+
+The title field was added to the live fieldgroup object of the user template to offer it as username field. If this fieldgroup was saved in the same request, the user template got a title field. A plain array is used now. In addition, the config page reads the stored configuration of ProcessProfile instead of loading the module, which required the permission to execute ProcessProfile.
+

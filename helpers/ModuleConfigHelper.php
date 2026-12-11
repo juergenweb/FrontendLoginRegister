@@ -1,0 +1,62 @@
+<?php
+
+declare(strict_types=1);
+
+namespace FrontendLoginRegister;
+
+/*
+ * Small collection of pure, wire()-free helper functions for the module configuration page.
+ *
+ * These are deliberately kept free of any ProcessWire dependency so they can be unit-tested in
+ * isolation - see tests/Unit/ModuleConfigHelperTest.php.
+ *
+ * Created by Jürgen K.
+ * https://github.com/juergenweb
+ * File name: ModuleConfigHelper.php
+ */
+class ModuleConfigHelper
+{
+    /**
+     * Rich text inputfields that can be used for the email texts, in order of preference
+     * InputfieldCKEditor comes first, because the existing email texts were written with it.
+     * It is no longer part of the ProcessWire core in newer versions, so it might be missing.
+     */
+    public const RICH_TEXT_INPUTFIELDS = ['InputfieldCKEditor', 'InputfieldTinyMCE'];
+
+    /**
+     * Fallback if no rich text editor is installed (always part of the ProcessWire core)
+     */
+    public const FALLBACK_TEXT_INPUTFIELD = 'InputfieldTextarea';
+
+    /**
+     * Get the name of the inputfield module that should be used for the email texts
+     * @param callable $isInstalled - fn(string $moduleName): bool, fe fn($name) => $modules->isInstalled($name)
+     * @return string
+     */
+    public static function richTextInputfieldName(callable $isInstalled): string
+    {
+        foreach (self::RICH_TEXT_INPUTFIELDS as $moduleName) {
+            if ($isInstalled($moduleName)) {
+                return $moduleName;
+            }
+        }
+        return self::FALLBACK_TEXT_INPUTFIELD;
+    }
+
+    /**
+     * Normalize the value of a multiple selection (fe an InputfieldAsmSelect) as submitted via POST
+     * If nothing is selected, the value is missing (null) instead of an empty array.
+     * @param mixed $value
+     * @return array
+     */
+    public static function selectedValues(mixed $value): array
+    {
+        if (is_array($value)) {
+            return array_values($value);
+        }
+        if ($value === null || $value === '') {
+            return [];
+        }
+        return [$value];
+    }
+}

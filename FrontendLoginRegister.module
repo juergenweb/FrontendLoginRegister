@@ -12,13 +12,14 @@ namespace ProcessWire;
  * Created: 06.07.2022
  */
 
-use DOMDocument;
 use DOMException;
 use DOMNode;
 use FrontendForms\Form;
 use FrontendLoginRegister\AccountCleanupHelper;
 use FrontendLoginRegister\ArrayHelper;
+use FrontendLoginRegister\DomHelper;
 use FrontendLoginRegister\FrontendLoginRegisterPages;
+use FrontendLoginRegister\ModuleConfigHelper;
 use FrontendLoginRegister\TextHelper;
 use ReflectionException;
 
@@ -756,12 +757,8 @@ class FrontendLoginRegister extends WireData implements Module, ConfigurableModu
      */
     protected function appendHTML(DOMNode $parent, string $source): void
     {
-        $tmpDoc = new DOMDocument();
-        $tmpDoc->loadHTML($source);
-        foreach ($tmpDoc->getElementsByTagName('body')->item(0)->childNodes as $node) {
-            $node = $parent->ownerDocument->importNode($node, true);
-            $parent->appendChild($node);
-        }
+        // DomHelper takes care of the UTF-8 encoding (umlauts) and suppresses parser warnings
+        DomHelper::appendHtml($parent, $source);
     }
 
     /**
@@ -772,16 +769,17 @@ class FrontendLoginRegister extends WireData implements Module, ConfigurableModu
      */
     protected function addCheckbox(HookEvent $event): void
     {
-        $qstring = $this->wire('input')->queryStringClean(['validNames' => ['name']]);
-        $name = explode('=', $qstring)[1];
+        // name of the module whose translation page is displayed
+        $name = (string)$this->wire('input')->get->text('name');
 
-        $form = $event->return;
+        $form = (string)$event->return;
 
         // run only on this module
         if ($name == 'FrontendLoginRegister') {
             // get all languages select
-            $dom = new DOMDocument();
-            $dom->loadHTML($form);
+            // load as UTF-8 fragment - otherwise umlauts would be mangled and saveHTML() would
+            // return a complete HTML document (doctype, html and body tags) inside the admin page
+            $dom = DomHelper::loadFragment($form);
 
             foreach ($dom->getElementsByTagName('select') as $tag) {
                 // get the name attribute
@@ -820,7 +818,7 @@ class FrontendLoginRegister extends WireData implements Module, ConfigurableModu
                     $wrapper->parentNode->insertBefore($notes, $tag->nextSibling);
                 }
             }
-            $form = $dom->saveHTML();
+            $form = DomHelper::fragmentToHtml($dom);
         }
 
         $event->return = $form;
@@ -840,10 +838,15 @@ class FrontendLoginRegister extends WireData implements Module, ConfigurableModu
         $this->addGeneralSettingsFields($inputfields, $modules);
         $this->addLoginSettingsFields($inputfields, $modules);
 
-        //grab user fields from user template
-        $fields = wire('templates')->get('user')->fieldgroup;
-        // add title field to the fields if username is chosen
-        $fields[] = 'title';
+        // grab the user fields from the user template as a plain array (field ID => Field)
+        // Do not add fields to the fieldgroup object itself, because that is the live fieldgroup
+        // of the user template - a later save of it would add these fields to the user template
+        $fields = wire('templates')->get('user')->fieldgroup->getArray();
+        // add title field to the fields (used as username field if login with username is chosen)
+        $titleField = wire('fields')->get('title');
+        if ($titleField) {
+            $fields[$titleField->id] = $titleField;
+        }
 
         $this->addRegistrationSettingsFields($inputfields, $modules, $fields);
         $profileConfig = $this->addAccountSettingsFields($inputfields, $modules, $fields);
@@ -1003,10 +1006,10 @@ class FrontendLoginRegister extends WireData implements Module, ConfigurableModu
      * Add the "Registration settings" fieldset (reminder/deletion timing, roles, registration form fields, privacy)
      * @param InputfieldWrapper $inputfields
      * @param Modules $modules
-     * @param Fieldgroup $fields - the user template fields (plus "title"), for the registration field picker
+     * @param array $fields - the user template fields (plus "title") as field ID => Field, for the registration field picker
      * @return void
      */
-    private function addRegistrationSettingsFields(InputfieldWrapper $inputfields, Modules $modules, Fieldgroup $fields): void
+    private function addRegistrationSettingsFields(InputfieldWrapper $inputfields, Modules $modules, array $fields): void
     {
         $registrationfieldset = $modules->get('InputfieldFieldset');
         $registrationfieldset->label = $this->_('Registration settings');
@@ -1096,11 +1099,11 @@ class FrontendLoginRegister extends WireData implements Module, ConfigurableModu
      * Add the "Account settings" fieldset (account deletion, public deletion, profile form fields)
      * @param InputfieldWrapper $inputfields
      * @param Modules $modules
-     * @param Fieldgroup $fields - the user template fields (plus "title"), for the profile field picker
+     * @param array $fields - the user template fields (plus "title") as field ID => Field, for the profile field picker
      * @return array{fieldset: Inputfield, fields: Inputfield} - the fieldset and field-picker inputfield, so the
      *     caller can still open/highlight them afterward for the "username recommended in profile form" warning
      */
-    private function addAccountSettingsFields(InputfieldWrapper $inputfields, Modules $modules, Fieldgroup $fields): array
+    private function addAccountSettingsFields(InputfieldWrapper $inputfields, Modules $modules, array $fields): array
     {
         $profilefieldset = $modules->get('InputfieldFieldset');
         $profilefieldset->label = $this->_('Account settings');
@@ -1150,8 +1153,14 @@ class FrontendLoginRegister extends WireData implements Module, ConfigurableModu
         $email_text_fieldset->description = $this->_('These fields contain the texts for the emails which will be send by this module. You can adapt them to your needs.');
         $email_text_fieldset->collapsed = 1;
 
+        // InputfieldCKEditor is not part of the ProcessWire core anymore in newer versions, so use
+        // the first rich text editor that is installed (or a plain textarea as fallback)
+        $richTextInputfield = ModuleConfigHelper::richTextInputfieldName(
+            fn(string $moduleName): bool => (bool)$modules->isInstalled($moduleName)
+        );
+
         /* Text for the email containing the activation link after user has been registered for an account */
-        $activationemail = $modules->get('InputfieldCKEditor');
+        $activationemail = $modules->get($richTextInputfield);
         $activationemail->label = $this->_('Text for the verification email');
         $activationemail->attr('name', 'input_activationtext');
         $activationemail->attr('value', $this->input_activationtext);
@@ -1170,7 +1179,7 @@ class FrontendLoginRegister extends WireData implements Module, ConfigurableModu
         $email_text_fieldset->add($activationemail);
 
         /* Text for the email containing the TFA code if TFA is enabled */
-        $tfamail = $modules->get('InputfieldCKEditor');
+        $tfamail = $modules->get($richTextInputfield);
         $tfamail->label = $this->_('Text for the email including the TFA code');
         $tfamail->attr('name', 'input_tfatext');
         $tfamail->attr('value', $this->input_tfatext);
@@ -1187,7 +1196,7 @@ class FrontendLoginRegister extends WireData implements Module, ConfigurableModu
         $email_text_fieldset->add($tfamail);
 
         /* Text for the email to remain a user to activate his account */
-        $reminderemail = $modules->get('InputfieldCKEditor');
+        $reminderemail = $modules->get($richTextInputfield);
         $reminderemail->label = $this->_('Text for the reminder email');
         $reminderemail->attr('name', 'input_remindertext');
         $reminderemail->attr('value', $this->input_remindertext);
@@ -1207,7 +1216,7 @@ class FrontendLoginRegister extends WireData implements Module, ConfigurableModu
         $email_text_fieldset->add($reminderemail);
 
         /* The text for the email containing a link to create a new password */
-        $passwordforgottenemail = $modules->get('InputfieldCKEditor');
+        $passwordforgottenemail = $modules->get($richTextInputfield);
         $passwordforgottenemail->label = $this->_('Text for the password forgotten email');
         $passwordforgottenemail->attr('name', 'input_passwordforgottentext');
         $passwordforgottenemail->attr('value', $this->input_passwordforgottentext);
@@ -1226,7 +1235,7 @@ class FrontendLoginRegister extends WireData implements Module, ConfigurableModu
         $email_text_fieldset->add($passwordforgottenemail);
 
         /* Text for the email containing the link for the account deletion */
-        $deleteaccountemail = $modules->get('InputfieldCKEditor');
+        $deleteaccountemail = $modules->get($richTextInputfield);
         $deleteaccountemail->label = $this->_('Text for the delete account email');
         $deleteaccountemail->attr('name', 'input_deleteaccounttext');
         $deleteaccountemail->attr('value', $this->input_deleteaccounttext);
@@ -1243,7 +1252,7 @@ class FrontendLoginRegister extends WireData implements Module, ConfigurableModu
         $email_text_fieldset->add($deleteaccountemail);
 
         /* Text for the deletion confirmation email */
-        $deletion_confirmation = $modules->get('InputfieldCKEditor');
+        $deletion_confirmation = $modules->get($richTextInputfield);
         $deletion_confirmation->label = $this->_('Text for the deletion confirmation account email');
         $deletion_confirmation->attr('name', 'input_deletion_confirmation');
         $deletion_confirmation->attr('value', $this->input_deletion_confirmation);
@@ -1259,7 +1268,7 @@ class FrontendLoginRegister extends WireData implements Module, ConfigurableModu
         $email_text_fieldset->add($deletion_confirmation);
 
         /* Text for the unlock account email */
-        $unlock_account = $modules->get('InputfieldCKEditor');
+        $unlock_account = $modules->get($richTextInputfield);
         $unlock_account->label = $this->_('Text for the unlock account email');
         $unlock_account->attr('name', 'input_unlock_account');
         $unlock_account->attr('value', $this->input_unlock_account);
@@ -1454,12 +1463,12 @@ class FrontendLoginRegister extends WireData implements Module, ConfigurableModu
     /**
      * Create a list of Asm-Select for template fields
      * @param string $name
-     * @param Fieldgroup $fields
+     * @param array $fields - field ID => Field
      * @param int $colWidth
      * @return _Module|Module|string
      * @throws WirePermissionException|WireException
      */
-    private function createFrontendFields(string $name, Fieldgroup $fields, int $colWidth = 100): _Module|Module|string
+    private function createFrontendFields(string $name, array $fields, int $colWidth = 100): _Module|Module|string
     {
         // Exclude these fields from the selectable fields in module configuration
         $exclude = array_merge(array_keys($this->userFields), ['roles', 'admin_theme', 'tfa_type']);
@@ -1471,8 +1480,10 @@ class FrontendLoginRegister extends WireData implements Module, ConfigurableModu
         }
 
         // get array of all editable user template fields
-        $profile = $this->wire('modules')->get('ProcessProfile');
-        $userfields = $profile->data['profileFields'];
+        // read the stored config of ProcessProfile instead of loading the module itself, because
+        // loading a Process module requires the permission to execute it
+        $profileConfig = $this->wire('modules')->getConfig('ProcessProfile');
+        $userfields = (array)($profileConfig['profileFields'] ?? []);
         //add username field
         $userfields[] = 'title';
 
@@ -1905,22 +1916,34 @@ EOT;
     {
         $class = $e->arguments(0);
         // run only on the FrontendLoginRegister module
-        if ($class == 'FrontendLoginRegister') {
-            // get template 'fl_deleterequestpage'
-            $template = wire('templates')->get('fl_deleterequestpage');
-            if ($template) {
-                if ($this->wire('input')->post('input_publicDeletion') != $this->input_publicDeletion) {
-                    if ($this->wire('input')->post('input_publicDeletion') == 1) {
-                        $template->addRole('guest');
-                        $this->message($this->_('The status of the account deletion page has been set to public.'));
-                    } else {
-                        $template->removeRole('guest');
-                        $this->message($this->_('The public status of the account deletion page has been removed again.'));
-                    }
-                    $template->save();
-                }
-            }
+        if ($class != 'FrontendLoginRegister') {
+            return;
         }
+        // Take the value from the configuration data which is saved right now - not from $_POST.
+        // The configuration is also saved without a form submission (fe by writeDataToPages() after
+        // a translation import), and the public deletion setting must not get lost in this case.
+        $data = $e->arguments(1);
+        if (!is_array($data) || !array_key_exists('input_publicDeletion', $data)) {
+            return;
+        }
+        $template = wire('templates')->get('fl_deleterequestpage');
+        if (!$template) {
+            return;
+        }
+        $shouldBePublic = ($data['input_publicDeletion'] == 1);
+        $guestRole = wire('roles')->get('guest');
+        $isPublic = $template->hasRole($guestRole);
+        if ($shouldBePublic === $isPublic) {
+            return; // nothing to change
+        }
+        if ($shouldBePublic) {
+            $template->addRole($guestRole);
+            $this->message($this->_('The status of the account deletion page has been set to public.'));
+        } else {
+            $template->removeRole($guestRole);
+            $this->message($this->_('The public status of the account deletion page has been removed again.'));
+        }
+        $template->save();
     }
 
     /**
@@ -2028,10 +2051,10 @@ EOT;
         $field = $event->object;
 
         if (($field->name == 'input_registration') || ($field->name == 'input_profile')) {
-            $login_type = $_POST['input_selectlogin'];
             $values = $event->arguments(0);
-            $registration_values = $values->input_registration;
-            $profile_values = $values->input_profile;
+            $login_type = $values->input_selectlogin;
+            // if no field is selected at all, the value is missing (null) instead of an empty array
+            $selected_values = ModuleConfigHelper::selectedValues($values->{$field->name});
             $required_text = $this->_('The following fields have to be added to the form field "%s": %s');
             $recommended_text = $this->_('It is not required, but recommended to include the following fields to the form field "%s" too: %s');
             // get ids of username, email and password fields
@@ -2039,47 +2062,26 @@ EOT;
             $email_id = $this->wire('fields')->get('name=email');
             $password_id = $this->wire('fields')->get('name=pass');
 
+            $mandatory_fields = [];
             if ($login_type == 'username') {
-                $mandatory_fields = [
-                    $username_id->id => $this->_('Username'),
-                    $password_id->id => $password_id->label,
-                    $email_id->id => $email_id->label
-                ];
-                if ($field->name == 'input_registration') {
-                    // registration form fields input -> error
-                    $missing_fields = $this->getMissingFields($field, $mandatory_fields, $registration_values);
-                    if ($missing_fields) {
-                        $field->error(sprintf($required_text, $field->label, implode(', ', $missing_fields)));
-                    }
-                } else {
-                    // profile form fields input -> warning
-                    $missing_fields = $this->getMissingFields($field, $mandatory_fields, $profile_values);
-                    if ($missing_fields) {
-                        $field->warning(sprintf($recommended_text, $field->label, implode(', ', $missing_fields)));
-                        $this->wire('session')->set('fieldset_profile', 'input_profile');
-                    } else {
-                        $this->wire('session')->remove('fieldset_profile');
-                    }
+                $mandatory_fields[$username_id->id] = $this->_('Username');
+            }
+            $mandatory_fields[$password_id->id] = $password_id->label;
+            $mandatory_fields[$email_id->id] = $email_id->label;
+
+            $missing_fields = $this->getMissingFields($field, $mandatory_fields, $selected_values);
+            if ($field->name == 'input_registration') {
+                // registration form fields input -> error
+                if ($missing_fields) {
+                    $field->error(sprintf($required_text, $field->label, implode(', ', $missing_fields)));
                 }
             } else {
-                $mandatory_fields = [
-                    $password_id->id => $password_id->label,
-                    $email_id->id => $email_id->label
-                ];
-                if ($field->name == 'input_registration') {
-                    $missing_fields = $this->getMissingFields($field, $mandatory_fields, $registration_values);
-                    if ($missing_fields) {
-                        $field->error(sprintf($required_text, $field->label, implode(', ', $missing_fields)));
-                    }
+                // profile form fields input -> warning
+                if ($missing_fields) {
+                    $field->warning(sprintf($recommended_text, $field->label, implode(', ', $missing_fields)));
+                    $this->wire('session')->set('fieldset_profile', 'input_profile');
                 } else {
-                    $missing_fields = $this->getMissingFields($field, $mandatory_fields, $profile_values);
-                    // profile form fields input -> warning
-                    if ($missing_fields) {
-                        $field->warning(sprintf($recommended_text, $field->label, implode(', ', $missing_fields)));
-                        $this->wire('session')->set('fieldset_profile', 'input_profile');
-                    } else {
-                        $this->wire('session')->remove('fieldset_profile');
-                    }
+                    $this->wire('session')->remove('fieldset_profile');
                 }
             }
         }
