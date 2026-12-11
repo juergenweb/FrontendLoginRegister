@@ -23,49 +23,75 @@ trait HandlesProfileImage
 {
     /**
      * Save an uploaded image to a user
+     * Used by the registration and the profile form in the same way: the old images of the field
+     * are removed (and this removal is saved) first, and the uploaded image is added from the
+     * visitor's temp folder afterward. Removing and adding in one step did not work if the new
+     * image had the same file name as the old one: ProcessWire deletes the files of removed images
+     * when the user is saved - and so it deleted the file of the new image too.
      * @param User $user
-     * @param string $form_name
+     * @param string $form_name - not used anymore, kept for backward compatibility
      * @return void
      * @throws WireException
      */
-    protected function saveProfileImage(User $user, string $form_name): void
+    protected function saveProfileImage(User $user, string $form_name = ''): void
     {
         $user->of(false);
 
-        // set the path to the final user asset/files folder with the id of the user
-        $dist_upload_path = $this->wire('config')->paths->assets . 'files/' . $user->id . '/';
-
         // just for the case that there is more than 1 image field present
         foreach ($this->image_fields as $fieldname) {
-            $file_name = $this->getValue($fieldname); // filename of the uploaded image if present
+            $file_name = $this->uploadedProfileImageName($fieldname); // filename of the uploaded image if present
 
-            // run code afterward only if image was uploaded
             if ($file_name) {
-                // delete old user images from this field in the db first
-                $user->$fieldname->deleteAll();
+                $tmp_file = $this->profileImageTempDirPath() . basename($file_name);
+                if (!is_file($tmp_file)) {
+                    continue;
+                }
 
-                // copy just this one uploaded file from the tmp folder to the appropriate
-                // assets/files folder of the user - not the whole tmp folder, since (even though
-                // it is now a per-visitor folder) it could still contain a leftover file from an
-                // earlier, discarded upload attempt by the same visitor
-                $this->wire('files')->copy($this->profileImageTempDirPath() . $file_name, $dist_upload_path);
-
-                // unlink this file inside the tmp folder
-                $this->wire('files')->unlink($this->profileImageTempDirPath() . $file_name);
-
-                if ($form_name == 'register-form') {
-                    // save the image to the database
-                    $user->$fieldname = $file_name;
+                // delete old user images from this field and save this removal, so their files are
+                // deleted from the disk before the new image is added
+                if (count($user->getUnformatted($fieldname))) {
+                    $user->getUnformatted($fieldname)->deleteAll();
                     $user->save($fieldname);
                 }
 
+                // add just this one uploaded file from the tmp folder - not the whole tmp folder,
+                // since it could still contain a leftover file from an earlier, discarded upload
+                // attempt by the same visitor
+                $user->getUnformatted($fieldname)->add($tmp_file);
+                $user->save($fieldname);
+
+                // unlink this file inside the tmp folder
+                $this->wire('files')->unlink($tmp_file);
+
             } else {
                 // check if remove image checkbox is checked
-                if (isset($_POST[$this->getID() . '-' . $fieldname . '-remove'])) {
-                    $user->$fieldname->deleteAll();// delete the image
+                if ($this->profileImageRemovalRequested($fieldname)) {
+                    $user->getUnformatted($fieldname)->deleteAll(); // delete the image
+                    $user->save($fieldname);
                 }
             }
         }
+    }
+
+    /**
+     * Get the file name of the image uploaded for the given image field
+     * @param string $fieldname
+     * @return string - empty if no image was uploaded
+     */
+    protected function uploadedProfileImageName(string $fieldname): string
+    {
+        $value = $this->getValue($fieldname);
+        return is_string($value) ? $value : '';
+    }
+
+    /**
+     * Check if the "remove this image" checkbox of the given image field was checked
+     * @param string $fieldname
+     * @return bool
+     */
+    protected function profileImageRemovalRequested(string $fieldname): bool
+    {
+        return isset($_POST[$this->getID() . '-' . $fieldname . '-remove']);
     }
 
     /**

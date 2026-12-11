@@ -234,19 +234,13 @@ class FrontendLoginRegisterPages extends Form
             ];
 
             /*
-             * check if we are on the registration page
-             * if yes, exclude profile image
-             * On the registration page saveProfileImage() adds the image itself, because the user
-             * needs an id first. On the profile page the image field is NOT excluded on purpose:
-             * saveProfileImage() only copies the uploaded file to the files folder of the user,
-             * and the file name written to the image field here adds it to the user. Without an
-             * upload the value is empty, which leaves the existing image untouched.
+             * Image fields are never written here: saveProfileImage() adds an uploaded image to
+             * the user itself (on the registration and on the profile page).
              */
-            if (get_class($this) == 'FrontendLoginRegister\RegisterPage') {
-                // check if $field is of Fieldtypeimage - exclude it on the registration page
-                if (get_class($field) == 'FrontendForms\FileUploadSingle') {
-                    $exclude_fields[] = $field->getAttribute('name');
-                }
+            $element_name = (string)$field->getAttribute('name');
+            if (in_array($element_name, $this->image_fields, true)
+                || in_array(str_replace($this->getID() . '-', '', $element_name), $this->image_fields, true)) {
+                continue;
             }
 
             if (($field->getAttribute('name')) && (!in_array($field->getAttribute('name'), $exclude_fields))) {

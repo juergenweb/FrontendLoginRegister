@@ -376,3 +376,19 @@ Opening the logout page logged the visitor out immediately, so any other website
 * **Fixed: logout already happened when the LogoutPage object was created**
 
 The logout was done in the constructor, so any code that created the object (fe a module rendering pages for a search index on behalf of a logged-in editor) logged the user out. The logout now only happens in render(), after the logout form has been submitted.
+
+* **Security: new password on the profile page without the old password**
+
+The field "Old password" of the profile form was only required together with a field named "newpass", but the field for the new password is named "pass". So the old password was never required, and anyone with access to a logged-in session (fe an unlocked computer) could set a new password and take over the account permanently. The old password is now required as soon as a new password has been entered. It is no longer checked against the current password requirements, because it may have been set before they were configured.
+
+* **Security: e-mail address and username on the profile page could be changed without the password**
+
+Anyone with access to a logged-in session could change the e-mail address to their own and request new login data afterward. Changing the e-mail address or the username now needs the current password. If the profile form contains no password fields, a field "Current password" is added for this purpose. After the e-mail address has been changed, an info mail is sent to the old e-mail address, so the owner of the account notices it (all texts are translatable). A failing info mail is written to the log "profile" and does not stop the saving process.
+
+* **Fixed: username of another user on the profile page caused an exception**
+
+The username field had no check, whether the username is already in use, so saving the user failed with an exception. The username field now validates that the username is not in use by another user (this applies to the registration form too). Saving the profile is wrapped in a try/catch block - a failing save shows the error message and is written to the log "profile".
+
+* **Fixed: new profile image with the same file name as the old one disappeared**
+
+The old images were removed and the new image file was copied to the files folder of the user in one step. ProcessWire deletes the files of removed images when the user is saved, so it deleted the new image too, if it had the same file name. The removal of the old images is now saved first, and the new image is added afterward. The registration and the profile page use the same code for this now.

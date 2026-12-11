@@ -74,8 +74,14 @@ trait BuildsFormFields
             $oldPass = new InputPassword('oldpass');
             $oldPass->setLabel($this->_('Old password'));
             $oldPass->removeRule('required'); // will be changed to requiredWith afterwards
+            // the stored password may have been set before the current password requirements were
+            // configured, so it must not be checked against them - only against the user's password
+            $oldPass->removeRule('meetsPasswordConditions');
+            // required as soon as a new password has been entered: the new password field is
+            // named "pass" - a wrong field name here made the old password optional, so anyone
+            // with access to a logged-in session could set a new password
             $oldPass->setRule('requiredWith',
-                $this->getID() . '-newpass')->setCustomFieldName($this->_('Old password'));
+                $this->getID() . '-pass')->setCustomFieldName($this->_('Old password'));
             $oldPass->setRule('checkPasswordOfUser', $this->user);
             $oldPass->showPasswordToggle();
             $this->add($oldPass);
@@ -141,6 +147,8 @@ trait BuildsFormFields
     {
         // add the username field
         $username = new Username('username');
+        // a username of another user would make saving the user fail with an exception
+        $username->setRule('uniqueUsername');
         if ($this->wire('user')->isLoggedIn()) {
             $username->setAttribute('value', $this->wire('user')->name);
         }
