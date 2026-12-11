@@ -368,3 +368,11 @@ Every login with the correct password of a not activated account sent a reminder
 * **Fixed: Tfa hooks were registered once per login form instance**
 
 With more than one login form on a page, the hooks on Tfa::start and TfaEmail::emailCode were added several times, which could send more than one code mail. They are now registered only once per request.
+
+* **Security: logout on a plain page request**
+
+Opening the logout page logged the visitor out immediately, so any other website could log visitors out (fe by embedding the URL of the logout page as an image source), and so could link previews of browsers and messengers. The logout page now shows a logout button (form with CSRF protection), and the visitor is logged out after this form has been submitted. Existing links to the logout page keep working.
+
+* **Fixed: logout already happened when the LogoutPage object was created**
+
+The logout was done in the constructor, so any code that created the object (fe a module rendering pages for a search index on behalf of a logged-in editor) logged the user out. The logout now only happens in render(), after the logout form has been submitted.
