@@ -150,7 +150,7 @@ Some deprecated code parts have been re-written to be compatible with PHP 8.4.
 Due to significant changes inside the FrontendForms module, the image preview feature does not work anymore. So it has been removed now.
 
 
-## [2.0.0] 20256-09-05
+## [2.0.0] 2025-09-05
 
 * **Complete refactoring of the module**
 
