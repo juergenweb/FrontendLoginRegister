@@ -21,8 +21,8 @@ if (FLR_INTEGRATION_PW_ROOT === null) {
  *  - RegisterPage::getUserByActivationCode(), which looks up a not-yet-activated account by email
  *  - FrontendLoginRegisterPages::getDateFormat(), inherited from the shared base class, which
  *    resolves the configured date format for a given user's language
- *  - RegisterPage::getDeleteDateTime(), which calculates the date/time a not-yet-activated
- *    account is scheduled to be auto-deleted
+ *  - RegisterPage::remindUnactivatedUser(), sendActivationMail() and saveNewUser() - the reminder
+ *    mail cooldown and the error handling when creating an account
  *  - FrontendLoginRegisterPages::getRedirectSuccess(), the protected getter for the URL set via
  *    the public setRedirectSuccess()
  *
@@ -42,9 +42,29 @@ class RegisterPageBusinessLogicHarness extends RegisterPage
         return $this->getDateFormat($user);
     }
 
-    public function callGetDeleteDateTime(bool $timestamp = false): string|int
+    public function callRemindUnactivatedUser(User $user): void
     {
-        return $this->getDeleteDateTime($timestamp);
+        $this->remindUnactivatedUser($user);
+    }
+
+    public function callSendActivationMail(User $user): bool
+    {
+        return $this->sendActivationMail($user);
+    }
+
+    public function callSaveNewUser(User $user): bool
+    {
+        return $this->saveNewUser($user);
+    }
+
+    public function formIsShown(): bool
+    {
+        return (bool)$this->showForm;
+    }
+
+    public function siteLanguageId(): int
+    {
+        return (int)$this->site_language_id;
     }
 
     public function callGetRedirectSuccess(): string

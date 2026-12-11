@@ -408,3 +408,15 @@ Anyone able to read the database (fe a backup) could use every open recovery lin
 * **Security: recovery code could be sent to other websites as referer**
 
 The recovery code is part of the URL of the recovery page. The page now sends the header "Referrer-Policy: no-referrer", so browsers do not send this URL to other websites (fe when loading external fonts or following an external link).
+
+* **Security: unlimited reminder mails via the registration form**
+
+Filling out the registration form with the e-mail address of a not activated account sent a reminder mail every time. The max attempts of the form are bound to the session, so anyone could flood this mailbox by using a new session again and again. The reminder mail is now sent at most once per 5 minutes and account - shared with the reminder of the login page. Within this time the same message is shown, but no mail is sent.
+
+* **Fixed: error handling when creating an account**
+
+If the mail module threw an exception while sending the activation mail, the visitor kept the language of the new user. The language is now restored in a finally block. Besides, an exception while saving the new user (fe two registrations with the same e-mail address at the same time) is caught now: the error message for saving problems is shown and the problem is written to the log "registration".
+
+* **Removed: unused method RegisterPage::getDeleteDateTime()**
+
+The method was not used anywhere in the module and has been removed together with its tests.
