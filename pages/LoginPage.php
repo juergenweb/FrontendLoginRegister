@@ -31,6 +31,7 @@ use ProcessWire\WirePermissionException;
 class LoginPage extends FrontendLoginRegisterPages
 {
     protected string|null $deletionCode = ''; // the "?deletion=..." query string, set in the constructor if a "deletion" session is active
+    protected ?int $redirectPageIdAfterLogin = null; // cached result of getRedirectPageIdAfterLogin()
 
     protected Tfa $tfa; // Tfa object
     protected Link $cl; // cancel link object
@@ -359,7 +360,7 @@ class LoginPage extends FrontendLoginRegisterPages
 
         if ($this->getSubmitWithAjax()) {
             // redirect to the page, which has been selected inside the module configuration
-            $this->setRedirectUrlAfterAjax($this->wire('pages')->get($this->getRedirectPageIdAfterLogin())->url . $this->deletionCode);
+            $this->setRedirectUrlAfterAjax($this->getRedirectUrlAfterLogin());
         }
 
         if ($this->isValid()) {
@@ -466,7 +467,7 @@ class LoginPage extends FrontendLoginRegisterPages
         // Set the redirect url for the Javascript redirect if Tfa is not enabled
         if ($this->getSubmitWithAjax()) {
             if ((!$this->loginregisterConfig['input_tfa']) || ($this->deletionCode)) {
-                $this->setRedirectUrlAfterAjax($this->wire('pages')->get($this->getRedirectPageIdAfterLogin())->url . $this->deletionCode);
+                $this->setRedirectUrlAfterAjax($this->getRedirectUrlAfterLogin());
             }
         }
 
@@ -697,6 +698,12 @@ class LoginPage extends FrontendLoginRegisterPages
      */
     protected function getRedirectPageIdAfterLogin(): int
     {
+        // computed only once per request: the "previous page" session value is removed below, so a
+        // second call (fe Ajax redirect URL first, redirect after login afterward) would otherwise
+        // fall back to the login page
+        if ($this->redirectPageIdAfterLogin !== null) {
+            return $this->redirectPageIdAfterLogin;
+        }
         // check if 'deletion' session is present
         if ($this->getDeletionQueryString() != '') {
             $id = $this->delete_page->id;
@@ -719,7 +726,30 @@ class LoginPage extends FrontendLoginRegisterPages
                     $id = $current_page_id;
             }
         }
-        return (int)$id;
+        return $this->redirectPageIdAfterLogin = (int)$id;
+    }
+
+    /**
+     * Get the URL to redirect to after a successful login
+     * Priority: deletion page (if the visitor came from a deletion link), then the URL set via
+     * setRedirectSuccess() (only URLs of the own site), then the page selected in the module
+     * configuration (in the language of the user on multi-language sites)
+     * @return string
+     * @throws \ProcessWire\WireException
+     * @throws \ProcessWire\WirePermissionException
+     */
+    protected function getRedirectUrlAfterLogin(): string
+    {
+        $query_string = $this->getDeletionQueryString();
+        $custom = $this->getRedirectSuccess();
+        if ($query_string === '' && $custom !== '') {
+            return $custom;
+        }
+        $page = $this->wire('pages')->get($this->getRedirectPageIdAfterLogin());
+        if (($this->wire('languages')) && (count($this->wire('languages')) > 1)) {
+            return $page->localUrl($this->wire('user')->language) . $query_string;
+        }
+        return $page->url . $query_string;
     }
 
     /**
@@ -730,15 +760,8 @@ class LoginPage extends FrontendLoginRegisterPages
      */
     protected function redirectAfterLogin(): void
     {
-        $id = $this->getRedirectPageIdAfterLogin();
-        $query_string = $this->getDeletionQueryString();
-
-        $this->wire('session')->set('loginID', $id);
-        if (($this->wire('languages')) && (count($this->wire('languages')) > 1)) {
-            $redirectUrl = $this->wire('pages')->get($id)->localUrl($this->wire('user')->language) . $query_string;
-        } else {
-            $redirectUrl = $this->wire('pages')->get($id)->url . $query_string;
-        }
+        $this->wire('session')->set('loginID', $this->getRedirectPageIdAfterLogin());
+        $redirectUrl = $this->getRedirectUrlAfterLogin();
 
         // set data attribute if Ajax call
         if ($this->getSubmitWithAjax()) {

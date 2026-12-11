@@ -90,4 +90,42 @@ class TextHelper
     {
         return 'noreply@' . self::hostWithoutPort($httpHost);
     }
+
+    /**
+     * Check if a URL points to the own site, so it can be used as a redirect target without
+     * creating an open redirect
+     * Allowed are root-relative paths ("/profile/") and absolute http(s) URLs with exactly the
+     * host of the site (including the port, if the site uses one). Protocol-relative URLs
+     * ("//evil.com"), backslashes, control characters and other schemes are rejected.
+     * @param string $url
+     * @param string $httpHost - the host of the site ($config->httpHost)
+     * @return bool
+     */
+    public static function isInternalUrl(string $url, string $httpHost): bool
+    {
+        // control characters and backslashes are rejected before trimming (browsers ignore
+        // some of them, fe "/\\evil.com" or a line break, and would leave the site)
+        if (preg_match('/[\x00-\x1F\x7F\\\\]/', $url)) {
+            return false;
+        }
+        $url = trim($url);
+        if ($url === '') {
+            return false;
+        }
+        if (str_starts_with($url, '/')) {
+            return !str_starts_with($url, '//');
+        }
+        $parts = parse_url($url);
+        if ($parts === false || !isset($parts['scheme'], $parts['host'])) {
+            return false;
+        }
+        if (!in_array(strtolower($parts['scheme']), ['http', 'https'], true)) {
+            return false;
+        }
+        if (isset($parts['user']) || isset($parts['pass'])) {
+            return false;
+        }
+        $host = strtolower($parts['host']) . (isset($parts['port']) ? ':' . $parts['port'] : '');
+        return $host === strtolower(trim($httpHost));
+    }
 }

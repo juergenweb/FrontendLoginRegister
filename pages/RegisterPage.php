@@ -70,7 +70,7 @@ class RegisterPage extends FrontendLoginRegisterPages
         $button->setAttribute('value', $this->_('Register'));
         $this->add($button);
 
-        $this->setUploadPath($this->tmp_profile_image_dir_path);
+        $this->setUploadPath($this->profileImageTempDirPath());
     }
 
     /**

@@ -332,3 +332,23 @@ Anybody could trigger any number of recovery mails to a registered address, and 
 The code is now stored first and removed again if the mail cannot be sent. The language of the visitor is restored in a finally block, also if sending the mail throws an exception.
 
 * **Removed unused properties $fl_recoverylogindata and $fl_recoverylogindatadatetime from ForgotLogindataPage**
+
+* **Fixed: mails failed for users without a stored language**
+
+getSavedUserLanguage() failed with a TypeError if no language was stored for a user (fe users created before language support was installed or via API). All mails of the module (registration, recovery, deletion, reminder, unlock) use it. It now falls back to the default language.
+
+* **Fixed: setRedirectSuccess() had no effect**
+
+The URL set via setRedirectSuccess() was never used. It is now used as redirect target after a successful login (the deletion link still has priority). Only URLs of the own site are accepted (root-relative paths or absolute URLs with the host of the site, see TextHelper::isInternalUrl()), so it cannot be abused as an open redirect.
+
+* **Fixed: "previous page" redirect after an Ajax login**
+
+getRedirectPageIdAfterLogin() removes the "prevPage" session value, but was called twice during an Ajax login, so the second call fell back to the login page. The result is now computed only once per request.
+
+* **Fixed: a temp folder was created for every visitor of every page of the module**
+
+The temp folder for profile image uploads is now only created by the registration and profile form (profileImageTempDirPath()).
+
+* **Security hardening: form values are only written to fields of the user template**
+
+setFormFieldValues() wrote every form element to the user, including buttons and checkboxes without a user field. Values are now only written to fields of the user template - never to roles, admin_theme or the internal fl_* fields of this module (see ModuleConfigHelper::isWritableUserField()).

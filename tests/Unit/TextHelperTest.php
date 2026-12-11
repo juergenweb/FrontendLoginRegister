@@ -99,4 +99,33 @@ final class TextHelperTest extends TestCase
     {
         $this->assertSame('noreply@' . $expectedHost, TextHelper::defaultSenderEmail($httpHost));
     }
+
+    public static function internalUrlProvider(): array
+    {
+        return [
+            'root-relative path' => ['/profile/', 'example.com', true],
+            'root-relative path with query' => ['/profile/?a=1', 'example.com', true],
+            'absolute url of the site' => ['https://example.com/profile/', 'example.com', true],
+            'absolute url, host in upper case' => ['https://EXAMPLE.com/', 'example.com', true],
+            'absolute url with the port of the site' => ['https://example.com:8443/', 'example.com:8443', true],
+            'absolute url with another port' => ['https://example.com:8443/', 'example.com', false],
+            'other host' => ['https://evil.com/', 'example.com', false],
+            'subdomain trick' => ['https://example.com.evil.com/', 'example.com', false],
+            'userinfo trick' => ['https://example.com@evil.com/', 'example.com', false],
+            'userinfo on the own host' => ['https://user@example.com/', 'example.com', false],
+            'protocol-relative' => ['//evil.com/', 'example.com', false],
+            'backslash trick' => ['/\\evil.com/', 'example.com', false],
+            'javascript scheme' => ['javascript:alert(1)', 'example.com', false],
+            'relative path without slash' => ['profile/', 'example.com', false],
+            'trailing line break' => ["/profile/\n", 'example.com', false],
+            'tab inside the url' => ["/\t/evil.com/", 'example.com', false],
+            'empty' => ['', 'example.com', false],
+        ];
+    }
+
+    #[DataProvider('internalUrlProvider')]
+    public function testIsInternalUrl(string $url, string $httpHost, bool $expected): void
+    {
+        $this->assertSame($expected, TextHelper::isInternalUrl($url, $httpHost));
+    }
 }

@@ -48,10 +48,10 @@ trait HandlesProfileImage
                 // assets/files folder of the user - not the whole tmp folder, since (even though
                 // it is now a per-visitor folder) it could still contain a leftover file from an
                 // earlier, discarded upload attempt by the same visitor
-                $this->wire('files')->copy($this->tmp_profile_image_dir_path . $file_name, $dist_upload_path);
+                $this->wire('files')->copy($this->profileImageTempDirPath() . $file_name, $dist_upload_path);
 
                 // unlink this file inside the tmp folder
-                $this->wire('files')->unlink($this->tmp_profile_image_dir_path . $file_name);
+                $this->wire('files')->unlink($this->profileImageTempDirPath() . $file_name);
 
                 if ($form_name == 'register-form') {
                     // save the image to the database

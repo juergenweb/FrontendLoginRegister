@@ -95,4 +95,29 @@ final class ModuleConfigHelperTest extends TestCase
             ModuleConfigHelper::deletionRequestRedirectRequired($deleteProfile, $publicDeletion, $isLoggedIn)
         );
     }
+
+    public static function writableUserFieldProvider(): array
+    {
+        $templateFields = ['email', 'pass', 'roles', 'language', 'admin_theme', 'fl_activation', 'user_image', 'first_name'];
+        return [
+            'name' => ['name', $templateFields, true],
+            'email' => ['email', $templateFields, true],
+            'pass' => ['pass', $templateFields, true],
+            'language' => ['language', $templateFields, true],
+            'custom profile field' => ['first_name', $templateFields, true],
+            'profile image field' => ['user_image', $templateFields, true],
+            'roles' => ['roles', $templateFields, false],
+            'admin theme' => ['admin_theme', $templateFields, false],
+            'module field' => ['fl_activation', $templateFields, false],
+            'submit button' => ['submit', $templateFields, false],
+            'privacy checkbox' => ['privacy', $templateFields, false],
+            'status' => ['status', $templateFields, false],
+        ];
+    }
+
+    #[DataProvider('writableUserFieldProvider')]
+    public function testIsWritableUserField(string $name, array $templateFields, bool $expected): void
+    {
+        $this->assertSame($expected, ModuleConfigHelper::isWritableUserField($name, $templateFields));
+    }
 }

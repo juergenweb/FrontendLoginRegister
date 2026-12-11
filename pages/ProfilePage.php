@@ -88,7 +88,7 @@ class ProfilePage extends FrontendLoginRegisterPages
             }
         }
 
-        $this->setUploadPath($this->tmp_profile_image_dir_path);
+        $this->setUploadPath($this->profileImageTempDirPath());
     }
 
     /**

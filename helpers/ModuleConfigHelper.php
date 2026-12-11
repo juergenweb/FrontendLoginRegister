@@ -80,4 +80,29 @@ class ModuleConfigHelper
         }
         return false;
     }
+
+    /**
+     * Fields of the user template which must never be written from a frontend form
+     */
+    public const PROTECTED_USER_FIELDS = ['roles', 'admin_theme'];
+
+    /**
+     * Check if a form value may be written to a user field
+     * Only real fields of the user template (plus the native "name"), never the protected system
+     * fields (roles, admin theme) and never the internal fields of this module (fl_*, fe the
+     * activation code) - so a form element can never change anything else on the user.
+     * @param string $name - the field name (without the form id prefix, "username" already converted to "name")
+     * @param array $userTemplateFieldNames - the names of all fields of the user template
+     * @return bool
+     */
+    public static function isWritableUserField(string $name, array $userTemplateFieldNames): bool
+    {
+        if ($name === 'name') {
+            return true;
+        }
+        if (in_array($name, self::PROTECTED_USER_FIELDS, true) || str_starts_with($name, 'fl_')) {
+            return false;
+        }
+        return in_array($name, $userTemplateFieldNames, true);
+    }
 }
