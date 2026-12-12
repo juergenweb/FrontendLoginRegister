@@ -71,4 +71,41 @@ final class MailTextHelperTest extends TestCase
             }
         }
     }
+
+    public function testCodeMarkupIsAnInlineElement(): void
+    {
+        $this->assertSame('<span id="tfacode">082359</span>', MailTextHelper::codeMarkup('082359'));
+    }
+
+    public function testCodeMarkupEscapesTheCode(): void
+    {
+        $this->assertSame('<span id="tfacode">&lt;b&gt;</span>', MailTextHelper::codeMarkup('<b>'));
+    }
+
+    /**
+     * Regression test: the code was wrapped in a <div>, which closed the surrounding paragraph of
+     * the TFA mail text, so there was no space between the code and the next paragraph.
+     */
+    public function testTheCodeStaysInsideItsParagraphInTheShippedTfaTexts(): void
+    {
+        foreach (glob(__DIR__ . '/../../mailtexts/*.php') as $file) {
+            $text = MailTextHelper::loadFromFile($file, ['input_tfatext'])['input_tfatext'];
+            $html = str_replace('[[TFACODE]]', MailTextHelper::codeMarkup('082359'), $text);
+
+            $dom = new \DOMDocument();
+            $dom->loadHTML('<?xml encoding="UTF-8"><html><body>' . $html . '</body></html>', LIBXML_NOERROR | LIBXML_NOWARNING);
+            $code = $dom->getElementById('tfacode');
+
+            $this->assertNotNull($code, basename($file));
+            // the code element and every element up to the paragraph must be inline elements,
+            // because a block element inside <p> closes the paragraph in the mail client
+            $node = $code;
+            while ($node !== null && $node->nodeName !== 'p') {
+                $this->assertContains($node->nodeName, ['span', 'b', 'strong', 'i', 'em', 'code', 'a'],
+                    'Block element <' . $node->nodeName . '> around the code in ' . basename($file));
+                $node = $node->parentNode;
+            }
+            $this->assertNotNull($node, 'The code is not inside a paragraph in ' . basename($file));
+        }
+    }
 }

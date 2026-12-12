@@ -36,6 +36,10 @@ class UnlockAccountPageHarness extends UnlockAccountPage
     public function __construct(string $code)
     {
         FrontendLoginRegisterPages::__construct('unlockaccount-form');
+        // isValid() is replaced below, so FrontendForms never builds the CAPTCHA field - with a
+        // CAPTCHA type like SliderCaptcha set in the FrontendForms config, render() would then fail
+        // on the missing field. The CAPTCHA is not part of these tests, so disable it.
+        $this->disableCaptcha();
         $this->queryString = $code;
         $this->initUnlockForm();
     }

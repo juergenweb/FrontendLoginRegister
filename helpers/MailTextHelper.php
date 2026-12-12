@@ -46,4 +46,17 @@ class MailTextHelper
         }
         return $texts;
     }
+
+    /**
+     * Get the markup for a code inside an email text (fe the TFA code for [[TFACODE]])
+     * The code is wrapped in an inline element: the default texts put the placeholder inside a
+     * paragraph (<p><b>[[TFACODE]]</b></p>), and a block element like <div> is not allowed there -
+     * the mail client closes the paragraph before it, so the space after the code got lost.
+     * @param string $code
+     * @return string
+     */
+    public static function codeMarkup(string $code): string
+    {
+        return '<span id="tfacode">' . htmlspecialchars($code, ENT_QUOTES, 'UTF-8') . '</span>';
+    }
 }

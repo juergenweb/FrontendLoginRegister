@@ -886,7 +886,7 @@ class LoginPage extends FrontendLoginRegisterPages
             $user,
             'input_tfatext',
             [
-                'tfacode' => '<div id="tfacode">' . $code . '</div>',
+                'tfacode' => MailTextHelper::codeMarkup((string)$code),
                 'expirationtime' => $this->secondsToTime($expire),
             ],
             sprintf($this->_('Your authentication code for %s'), TextHelper::hostWithoutPort($this->wire('config')->httpHost)),

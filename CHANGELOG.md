@@ -600,3 +600,13 @@ The constructor included config/templatePages.php, which calls getAllClasses() a
 * **Fixed: texts of the traits were not translated (fe the links inside the activation mail)**
 
 The traits used $this->_() for their texts. ProcessWire looks up these translations in the file of the class using the trait and its parent classes, but never in the trait file, where the translations are stored - so texts like "I have registered for an account - activate my account now", the reminder and deletion mail subjects and the password field labels of the profile form were always shown in English. The traits use __() now, which takes the translation from the file it is written in. ModuleTranslationsTest checks that no trait uses $this->_() anymore and also covers __() calls.
+
+## [Unreleased]
+
+* **Fixed: no space after the code in the TFA email**
+
+The code for [[TFACODE]] was wrapped in a <div>. The default texts put the placeholder inside a paragraph, and a <div> is not allowed there, so the mail client closed the paragraph before the code and the space after it got lost. The code is wrapped in a <span> now (new method MailTextHelper::codeMarkup(), which also escapes the code). The saved mail texts do not have to be changed.
+
+* **Tests: integration tests failed if a CAPTCHA was set in the FrontendForms config**
+
+The test harnesses of RecoveryLogindataPage and UnlockAccountPage replace isValid(), so FrontendForms never built the CAPTCHA field, and render() failed with "Call to a member function setAttribute() on null" if fe the SliderCaptcha was selected globally. The harnesses disable the CAPTCHA now, because it is not part of these tests.

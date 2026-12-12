@@ -40,6 +40,10 @@ class RecoveryLogindataPageHarness extends RecoveryLogindataPage
     public function __construct(string $code, ?string $loginType = null)
     {
         FrontendLoginRegisterPages::__construct('recoverylogindata-form');
+        // isValid() is replaced below, so FrontendForms never builds the CAPTCHA field - with a
+        // CAPTCHA type like SliderCaptcha set in the FrontendForms config, render() would then fail
+        // on the missing field. The CAPTCHA is not part of these tests, so disable it.
+        $this->disableCaptcha();
         if ($loginType !== null) {
             $this->loginregisterConfig['input_selectlogin'] = $loginType;
         }
