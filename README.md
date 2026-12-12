@@ -37,6 +37,7 @@ This module creates pages and templates during the installation for faster devel
 
 - [Installation](#installation)
 - [Configuration](#configuration)
+- [Switching the frontend component on and off](#switching-the-frontend-component-on-and-off)
 - [What happens during the installation process?](#what-happens-during-the-installation-process)
 - [Sending emails](#sending-emails)
 - [Customizing email texts](#customizing-the-email-texts)
@@ -55,6 +56,7 @@ Go to the module configuration and make your settings.
 ## Configuration
 The FrontendLoginRegister module works out of the box, but it offers the following configuration:
 
+* **`Frontend component`** Switch the complete component on or off in the frontend (see [Switching the frontend component on and off](#switching-the-frontend-component-on-and-off))
 * **`Login or Login/Registration`** Select if you want to offer only login or, in addition, the possibility of registration
 * **`Userdata for login`** Decide whether to log in with a username and password or an email and password
 * **`Redirect after login`** You can select a page where the user should be redirected after successful login
@@ -80,6 +82,20 @@ The FrontendLoginRegister module works out of the box, but it offers the followi
 Some settings will be taken from the FrontendForms module settings (enabling or disabling Captcha, logging failed attempts,...)
 and cannot be set individually in the module configuration of this module globally, but you can always change the form
 parameters on each template by using the FrontendForms API.
+
+## Switching the frontend component on and off
+The first setting in the module configuration is a switch called **Frontend component**. With this switch, you can activate or deactivate the complete component in the frontend, without having to unpublish any of its pages. It is switched on by default.
+
+This is useful, for example, if you want to install and configure the module now, but make the login and registration available to your visitors only later: switch the component off, set up everything in peace, and switch it on again when you are ready. You can also use it to take the component offline temporarily, fe during maintenance.
+
+If the component is switched off:
+
+* All pages of the module (login, registration, profile, ...) are set to hidden, so they will not be found by $pages->find() (fe by the site search) and will not appear in menus.
+* Visitors get the 404 page if they call one of these pages directly.
+* Superusers can still view the pages and see a notice on top of them that the component is switched off, so you can test everything before switching it on.
+* The LazyCron jobs (reminder and deletion of unverified accounts) keep running.
+
+If you switch the component on again, only the pages that were hidden by the switch will be visible again. Pages that were already hidden before stay hidden.
 
 ## Changing parameters of each form via API inside the template
 During the installation of this module, a template for each page will be created and this will look like

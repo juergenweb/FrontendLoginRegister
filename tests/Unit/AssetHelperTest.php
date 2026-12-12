@@ -100,4 +100,25 @@ final class AssetHelperTest extends TestCase
     {
         $this->assertSame('2.0.1', AssetHelper::version($this->dir . 'missing.js', '2.0.1'));
     }
+
+    public function testInsertAfterOpeningTagInsertsAfterTheBodyTagWithAttributes(): void
+    {
+        $this->assertSame(
+            '<html><body class="x"><p>notice</p><p>content</p></body></html>',
+            AssetHelper::insertAfterOpeningTag('<html><body class="x"><p>content</p></body></html>', 'body', '<p>notice</p>')
+        );
+    }
+
+    public function testInsertAfterOpeningTagUsesOnlyTheFirstTagAndIgnoresSimilarTags(): void
+    {
+        $this->assertSame(
+            '<bodyguard></bodyguard><BODY>N<body></BODY>',
+            AssetHelper::insertAfterOpeningTag('<bodyguard></bodyguard><BODY><body></BODY>', 'body', 'N')
+        );
+    }
+
+    public function testInsertAfterOpeningTagKeepsTheMarkupWithoutTheTag(): void
+    {
+        $this->assertSame('<p>partial</p>', AssetHelper::insertAfterOpeningTag('<p>partial</p>', 'body', 'N'));
+    }
 }

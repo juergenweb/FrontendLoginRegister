@@ -601,7 +601,7 @@ The constructor included config/templatePages.php, which calls getAllClasses() a
 
 The traits used $this->_() for their texts. ProcessWire looks up these translations in the file of the class using the trait and its parent classes, but never in the trait file, where the translations are stored - so texts like "I have registered for an account - activate my account now", the reminder and deletion mail subjects and the password field labels of the profile form were always shown in English. The traits use __() now, which takes the translation from the file it is written in. ModuleTranslationsTest checks that no trait uses $this->_() anymore and also covers __() calls.
 
-## [Unreleased]
+## [2.2.0] 2026-12-12
 
 * **Fixed: no space after the code in the TFA email**
 
@@ -610,3 +610,13 @@ The code for [[TFACODE]] was wrapped in a <div>. The default texts put the place
 * **Tests: integration tests failed if a CAPTCHA was set in the FrontendForms config**
 
 The test harnesses of RecoveryLogindataPage and UnlockAccountPage replace isValid(), so FrontendForms never built the CAPTCHA field, and render() failed with "Call to a member function setAttribute() on null" if fe the SliderCaptcha was selected globally. The harnesses disable the CAPTCHA now, because it is not part of these tests.
+
+* **Added: main switch for the frontend component**
+
+The first field of the module configuration is now a switch (InputfieldToggle) to turn the complete component off in the frontend if needed - without setting the pages to unpublished. It is switched on by default.
+If it is switched off, all pages of the module are hidden, so they are no longer found by $pages->find() (fe the site search) or listed in menus, and visitors get the 404 page. Superusers can still view the pages and see a notice that the component is switched off. Pages which were already hidden before are marked as such and stay hidden when the component is switched on again - only the pages hidden by the switch become visible again. The LazyCron jobs keep running.
+New helper FrontendSwitchHelper and AssetHelper::insertAfterOpeningTag(), covered by unit tests, and FrontendSwitchIntegrationTest. All new texts are translatable and translated into German. The switch is described in the README (section "Switching the frontend component on and off").
+
+* **Changed: "Old password" is now called "Current password" on the profile page**
+
+The label of the field for the password of the user in the "Change password" section of the profile form has been changed from "Old password" to "Current password" (German: "Aktuelles Passwort"), also in the error messages.

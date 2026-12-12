@@ -123,7 +123,7 @@ class ProfilePage extends FrontendLoginRegisterPages
 
     /**
      * Add an input for the current password, if the form contains the e-mail or the username field
-     * but no password fields (the "Old password" field of the password fields is used otherwise)
+     * but no password fields (the "Current password" field of the password fields is used otherwise)
      * @return void
      * @throws Exception
      */

@@ -42,6 +42,22 @@ class AssetHelper
     }
 
     /**
+     * Insert a string right after the first opening tag (fe "<body class=...>")
+     * @param string $html - the markup of the page
+     * @param string $tagName - fe "body" (case-insensitive)
+     * @param string $insert - the markup to insert
+     * @return string - the unchanged markup if the tag is not present
+     */
+    public static function insertAfterOpeningTag(string $html, string $tagName, string $insert): string
+    {
+        if ($insert === '' || !preg_match('/<' . preg_quote($tagName, '/') . '(\s[^>]*)?>/i', $html, $match, PREG_OFFSET_CAPTURE)) {
+            return $html;
+        }
+        $position = $match[0][1] + strlen($match[0][0]);
+        return substr($html, 0, $position) . $insert . substr($html, $position);
+    }
+
+    /**
      * Choose the file to load: the minified version if it exists, otherwise the source file
      * @param string $dir - the directory of the files (with trailing slash)
      * @param string $baseName - the file name without ".js"/".min.js", fe "frontendloginregister-frontend"

@@ -102,6 +102,15 @@ final class BuildsFormFieldsIntegrationTest extends IntegrationTestCase
         $this->assertArrayHasKey('flr-fields-form-oldpass', $errors);
     }
 
+    public function testThePasswordOfTheUserIsLabelledAsCurrentPasswordOnTheProfileForm(): void
+    {
+        $this->loginTestUser();
+        $form = new BuildsFormFieldsHarness();
+        $form->callCreatePass('input_profile');
+
+        $this->assertSame('Current password', $form->getFormelementByName('oldpass')->getLabel()->getText());
+    }
+
     public function testDeletedAndUnsupportedFieldsAreSkipped(): void
     {
         // admin_theme is a FieldtypeModule field, which has no matching FrontendForms class

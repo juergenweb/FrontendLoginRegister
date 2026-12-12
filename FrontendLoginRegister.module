@@ -19,6 +19,7 @@ use FrontendLoginRegister\AccountCleanupHelper;
 use FrontendLoginRegister\ArrayHelper;
 use FrontendLoginRegister\DomHelper;
 use FrontendLoginRegister\FrontendLoginRegisterPages;
+use FrontendLoginRegister\FrontendSwitchHelper;
 use FrontendLoginRegister\InstallHelper;
 use FrontendLoginRegister\AssetHelper;
 use FrontendLoginRegister\MailTextHelper;
@@ -69,6 +70,7 @@ class FrontendLoginRegister extends WireData implements Module, ConfigurableModu
     // separately in the constructor). Used as a fallback if a key is missing from the stored config, fe on a
     // fresh install or for a setting that was introduced after the site's saved config was last written.
     protected array $configDefaults = [
+        'input_frontend_enabled' => 1,
         'input_registration' => ['3', '92'],
         'input_profile' => ['3', '92'],
         'input_privacy' => 2,
@@ -215,7 +217,7 @@ class FrontendLoginRegister extends WireData implements Module, ConfigurableModu
             'summary' => 'User login/registration component for ProcessWire using the FrontendForms module.',
             'author' => "Jürgen Kern",
             'href' => 'https://github.com/juergenweb/FrontendLoginRegister',
-            'version' => '2.1.1',
+            'version' => '2.2.0',
             'singular' => true,
             'autoload' => true,
             'requires' => ['PHP>=8.0.0', 'ProcessWire>=3.0.195', 'FrontendForms>=3.0.0', 'LazyCron'],
@@ -232,6 +234,7 @@ class FrontendLoginRegister extends WireData implements Module, ConfigurableModu
     public static function getDefaultData(): array
     {
         return [
+            'input_frontend_enabled' => 1,
             'input_registration' => ['3', '92'],
             'input_profile' => ['3', '92'],
             'input_privacy' => '2',
@@ -298,6 +301,16 @@ class FrontendLoginRegister extends WireData implements Module, ConfigurableModu
         $this->addHookAfter('ProcessModule::executeTranslation', $this, 'addCheckbox');
         // set template access to guest too if the delete request page should be public reachable
         $this->addHookAfter('Modules::saveConfig', $this, 'setAccessGuest');
+        // main switch of the frontend component: restore the pages before setPageStatus() runs
+        // (priority 100), so the page status settings of the config are applied afterwards, and
+        // hide the pages after setPageStatus(), so it cannot make them visible again
+        $this->addHookAfter('Modules::saveConfig', $this, 'restoreFrontendPagesOnSave', ['priority' => 90]);
+        $this->addHookAfter('Modules::saveConfig', $this, 'hideFrontendPagesOnSave', ['priority' => 110]);
+        if (!FrontendSwitchHelper::isEnabled($this->get('input_frontend_enabled'))) {
+            // the component is switched off: visitors get the 404 page, superusers see a notice
+            $this->addHookAfter('Page::viewable', $this, 'blockDisabledFrontendPage');
+            $this->addHookAfter('Page::render', $this, 'addFrontendDisabledNotice');
+        }
         // add CSS and JS to the backend
         if (FrontendForms::isModuleEditPage(['FrontendLoginRegister'])) {
             $this->wire('config')->scripts->add($this->wire('config')->urls->{$this->className} . 'assets/js/frontendloginregister-backend.js?v='
@@ -936,6 +949,7 @@ class FrontendLoginRegister extends WireData implements Module, ConfigurableModu
     {
         $modules = $this->wire()->modules;
 
+        $this->addFrontendSwitchField($inputfields, $modules);
         $this->addGeneralSettingsFields($inputfields, $modules);
         $this->addLoginSettingsFields($inputfields, $modules);
 
@@ -976,6 +990,189 @@ class FrontendLoginRegister extends WireData implements Module, ConfigurableModu
 
             $this->wire('session')->remove('fieldset_profile');
         }
+    }
+
+    /**
+     * Add the main switch of the frontend component as the first field of the configuration
+     * @param InputfieldWrapper $inputfields
+     * @param Modules $modules
+     * @return void
+     * @throws WireException
+     * @throws WirePermissionException
+     */
+    private function addFrontendSwitchField(InputfieldWrapper $inputfields, Modules $modules): void
+    {
+        $switch = $modules->get('InputfieldToggle');
+        $switch->attr('name', 'input_frontend_enabled');
+        $switch->label = $this->_('Frontend component');
+        $switch->description = $this->_('Switch the complete component off in the frontend if needed. All pages of this module (login, registration, profile, ...) will be hidden and visitors get the 404 page. If you switch it on again, only the pages that were visible before will be visible again.');
+        $switch->labelType = InputfieldToggle::labelTypeOn;
+        $switch->icon = 'fa-power-off';
+        $switch->attr('value', FrontendSwitchHelper::isEnabled($this->get('input_frontend_enabled')) ? 1 : 0);
+        $inputfields->add($switch);
+    }
+
+    /**
+     * Get all pages of the module (the pages of all templates in config/templatePages.php)
+     * @return PageArray
+     * @throws WireException
+     */
+    protected function frontendPages(): PageArray
+    {
+        $selector = FrontendSwitchHelper::pagesSelector(array_keys($this->templatePages));
+        return $selector ? $this->wire('pages')->find($selector) : new PageArray();
+    }
+
+    /**
+     * Check if the configuration saved right now belongs to this module and contains the switch
+     * @param HookEvent $e - the Modules::saveConfig hook event
+     * @return bool|null - null if the event is not relevant, otherwise if the component is switched on
+     */
+    protected function savedFrontendSwitch(HookEvent $e): ?bool
+    {
+        if ($e->arguments(0) != 'FrontendLoginRegister') {
+            return null;
+        }
+        // the configuration is also saved without the switch (fe by writeDataToPages()) - do
+        // nothing in this case
+        $data = $e->arguments(1);
+        if (!is_array($data) || !array_key_exists('input_frontend_enabled', $data)) {
+            return null;
+        }
+        return FrontendSwitchHelper::isEnabled($data['input_frontend_enabled']);
+    }
+
+    /**
+     * Hook method: make the pages hidden by the switch visible again if the component is switched on
+     * @param HookEvent $e
+     * @return void
+     * @throws WireException
+     */
+    protected function restoreFrontendPagesOnSave(HookEvent $e): void
+    {
+        if ($this->savedFrontendSwitch($e) !== true) {
+            return;
+        }
+        $count = $this->restoreFrontendPages($this->frontendPages());
+        if ($count) {
+            $this->message(sprintf($this->_n('The frontend component has been switched on: %d page is visible again.',
+                'The frontend component has been switched on: %d pages are visible again.', $count), $count));
+        }
+    }
+
+    /**
+     * Hook method: hide all pages of the module if the component is switched off
+     * @param HookEvent $e
+     * @return void
+     * @throws WireException
+     */
+    protected function hideFrontendPagesOnSave(HookEvent $e): void
+    {
+        if ($this->savedFrontendSwitch($e) !== false) {
+            return;
+        }
+        $count = $this->hideFrontendPages($this->frontendPages());
+        if ($count) {
+            $this->message(sprintf($this->_n('The frontend component has been switched off: %d page has been hidden.',
+                'The frontend component has been switched off: %d pages have been hidden.', $count), $count));
+        }
+    }
+
+    /**
+     * Hide the given pages and mark them, so they can be made visible again later
+     * Pages that are already hidden are not marked, so they stay hidden when the component is
+     * switched on again.
+     * @param iterable $pages
+     * @return int - the number of pages that have been hidden
+     * @throws WireException
+     */
+    protected function hideFrontendPages(iterable $pages): int
+    {
+        $count = 0;
+        foreach ($pages as $p) {
+            if (!$p instanceof Page || !$p->id || $p->hasStatus(Page::statusHidden)) {
+                continue;
+            }
+            $p->meta(FrontendSwitchHelper::HIDDEN_MARK, 1);
+            $p->of(false);
+            $p->addStatus(Page::statusHidden);
+            $p->save(['quiet' => true]);
+            $count++;
+        }
+        return $count;
+    }
+
+    /**
+     * Make the pages visible again that have been hidden by hideFrontendPages()
+     * @param iterable $pages
+     * @return int - the number of pages that are visible again
+     * @throws WireException
+     */
+    protected function restoreFrontendPages(iterable $pages): int
+    {
+        $count = 0;
+        foreach ($pages as $p) {
+            if (!$p instanceof Page || !$p->id || !$p->meta(FrontendSwitchHelper::HIDDEN_MARK)) {
+                continue;
+            }
+            $p->meta()->remove(FrontendSwitchHelper::HIDDEN_MARK);
+            // the page could have been made visible manually in the meantime
+            if ($p->hasStatus(Page::statusHidden)) {
+                $p->of(false);
+                $p->removeStatus(Page::statusHidden);
+                $p->save(['quiet' => true]);
+                $count++;
+            }
+        }
+        return $count;
+    }
+
+    /**
+     * Check if a page belongs to this module
+     * @param mixed $page
+     * @return bool
+     */
+    protected function isFrontendPage(mixed $page): bool
+    {
+        return $page instanceof Page && $page->template && array_key_exists((string)$page->template->name, $this->templatePages);
+    }
+
+    /**
+     * Hook method (only added if the component is switched off): the pages of the module are
+     * not viewable for anybody except superusers, so ProcessWire shows the 404 page
+     * @param HookEvent $e - the Page::viewable hook event
+     * @return void
+     * @throws WireException
+     */
+    protected function blockDisabledFrontendPage(HookEvent $e): void
+    {
+        if (!$e->return || !$this->isFrontendPage($e->object) || $this->wire('user')->isSuperuser()) {
+            return;
+        }
+        $e->return = false;
+    }
+
+    /**
+     * Hook method (only added if the component is switched off): show superusers a notice on
+     * the pages of the module, which are not visible for anybody else
+     * @param HookEvent $e - the Page::render hook event
+     * @return void
+     * @throws WireException
+     */
+    protected function addFrontendDisabledNotice(HookEvent $e): void
+    {
+        $page = $e->object;
+        if (!$this->isFrontendPage($page) || !is_string($e->return) || !$this->wire('user')->isSuperuser()) {
+            return;
+        }
+        $requestedPage = $this->wire('page');
+        if (!$requestedPage || $requestedPage->id !== $page->id) {
+            return;
+        }
+        $notice = '<div class="flr-frontend-disabled-notice" style="padding:10px 15px;background:#fff4e5;border-left:4px solid #f0a500;color:#333;">'
+            . htmlspecialchars($this->_('The frontend component of FrontendLoginRegister is switched off. Only superusers can see this page.'), ENT_QUOTES, 'UTF-8')
+            . '</div>';
+        $e->return = AssetHelper::insertAfterOpeningTag($e->return, 'body', $notice);
     }
 
     /**

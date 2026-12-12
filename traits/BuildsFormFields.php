@@ -71,9 +71,9 @@ trait BuildsFormFields
             $pwfieldsetStart->setLegend(__('Change password'));
             $this->add($pwfieldsetStart);
 
-            // old password
+            // current password
             $oldPass = new InputPassword('oldpass');
-            $oldPass->setLabel(__('Old password'));
+            $oldPass->setLabel(__('Current password'));
             $oldPass->removeRule('required'); // will be changed to requiredWith afterwards
             // the stored password may have been set before the current password requirements were
             // configured, so it must not be checked against them - only against the user's password
@@ -82,7 +82,7 @@ trait BuildsFormFields
             // named "pass" - a wrong field name here made the old password optional, so anyone
             // with access to a logged-in session could set a new password
             $oldPass->setRule('requiredWith',
-                $this->getID() . '-pass')->setCustomFieldName(__('Old password'));
+                $this->getID() . '-pass')->setCustomFieldName(__('Current password'));
             $oldPass->setRule('checkPasswordOfUser', $this->user);
             $oldPass->showPasswordToggle();
             $this->add($oldPass);
